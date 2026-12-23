@@ -1,0 +1,38 @@
+CAPI=2:
+# Real OpenTitan PATTGEN RTL for SKY130 synth→scan→ATPG (plan§1 M3).
+name: "traceproof:opentitan:pattgen_synth:0.1"
+description: "OpenTitan pattgen for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:assert
+      - lowrisc:prim:all
+      - lowrisc:prim:alert
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:trans_intg
+    files:
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen_reg_pkg.sv
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen_reg_top.sv
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen_ctrl_pkg.sv
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen_core.sv
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen_chan.sv
+      - ${OT_ROOT}/hw/ip/pattgen/rtl/pattgen.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: pattgen

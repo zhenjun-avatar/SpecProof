@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "manifest_id": "rv_timer_scenario_v1",
+  "target_id": "rv_timer",
+  "plan_ref": "docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md:S4_option_A",
+  "description": "S4 via declared U0 (2N flush + dut_l1) + U4 TAIL.",
+  "scenarios": [
+    {
+      "id": "u0_clean",
+      "fault_class": "NONE",
+      "counts_toward_s4": true,
+      "diagnosis_glob": "diag_contract_u0/**/atpg_diagnosis*.json",
+      "target_rule": {"kind": "NONE"},
+      "observability": {"dump": "scan_q_nets"},
+      "expected": {
+        "status_in": ["NO_FAILURE_DETECTED"],
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE", "FAILURE_SET_EXPLAINED", "LOCAL_CAUSE_PROVEN"]
+      }
+    },
+    {
+      "id": "u4_stuck_at",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": true,
+      "diagnosis_glob": "diag_contract_u4/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "TAIL",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {
+        "dump": "scan_q_nets_plus_forced",
+        "required_for_grade": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN"]
+      },
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN"],
+        "evidence_grade_level_min": 2,
+        "evidence_grade_level_max": 3,
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+CAPI=2:
+# Real OpenTitan RV_TIMER RTL for SKY130 synth→scan→ATPG (plan§1 M3).
+# Packages come via FuseSoC deps (avoid duplicate package definitions).
+name: "traceproof:opentitan:rv_timer_synth:0.1"
+description: "OpenTitan rv_timer for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:prim:racl_error_arb
+      - lowrisc:prim:alert
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:adapter_reg_racl
+      - lowrisc:tlul:trans_intg
+      - lowrisc:ip:rv_timer_reg_pkg
+    files:
+      - ${OT_ROOT}/hw/ip/rv_timer/rtl/rv_timer_reg_top.sv
+      - ${OT_ROOT}/hw/ip/rv_timer/rtl/timer_core.sv
+      - ${OT_ROOT}/hw/ip/rv_timer/rtl/rv_timer.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: rv_timer

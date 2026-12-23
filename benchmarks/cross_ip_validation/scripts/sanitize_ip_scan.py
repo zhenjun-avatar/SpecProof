@@ -119,6 +119,27 @@ def restore_dropped_output_assigns(text: str) -> str:
     return head.rstrip() + "\n" + "\n".join(missing) + "\nendmodule" + tail
 
 
+def restore_missing_scan_out(text: str, top: str, tail_q: str, port: str = "scan_out_1") -> str:
+    """Re-create the scan-out port when OpenROAD merged it into a functional output net.
+
+    insert_dft records the port in DEF/ScanDEF, but when the tail Q already drives a
+    top-level output the Verilog writer keeps only one name for that net.
+    """
+    if not tail_q or re.search(rf"^\s*output\s+{re.escape(port)}\s*;", text, re.M):
+        return text
+    header = re.compile(rf"(\bmodule\s+{re.escape(top)}\s*\()")
+    if not header.search(text):
+        return text
+    text = header.sub(rf"\1{port},\n    ", text, count=1)
+    decl_m = re.search(rf"\bmodule\s+{re.escape(top)}\s*\([^;]*\);", text)
+    if decl_m is None:
+        return text
+    pos = decl_m.end()
+    text = text[:pos] + f"\n output {port};" + text[pos:]
+    head, tail = text.rsplit("endmodule", 1)
+    return head.rstrip() + f"\n assign {port} = {tail_q};\nendmodule" + tail
+
+
 def bitblast_netlist(text: str) -> str:
     """Explode packed buses into scalar wires so TraceProof can bind scan Q nets."""
     buses: Dict[str, Tuple[int, int, str]] = {}
@@ -500,12 +521,15 @@ def main() -> int:
         restore_openroad_constants(bitblast_netlist(sanitize_netlist(raw)))
     )
     clean_path = args.out_dir / f"{top}_scan_clean.v"
-    clean_path.write_text(clean, encoding="utf-8")
 
     cells = parse_scan_cells(clean)
     scan_out_m = re.search(r"assign\s+scan_out_1\s*=\s*([^;]+);", clean)
     scan_out_net = scan_out_m.group(1).strip() if scan_out_m else ""
     order = extract_chain(cells, "scan_in_1", scan_out_net)
+    if not scan_out_net and order:
+        scan_out_net = cells[order[-1]].get("Q", "")
+        clean = restore_missing_scan_out(clean, top, scan_out_net)
+    clean_path.write_text(clean, encoding="utf-8")
 
     inventory = ControlInventoryExtractor.extract(
         clean_path,

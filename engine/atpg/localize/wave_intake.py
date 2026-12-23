@@ -298,6 +298,7 @@ def prepare_wave_intake(
 
     clocks = clock_names_for_ir(ir)
     frontier_count = 0
+    full_clock_cycles = 0
     if enable_on_demand_slicing and budget.enable_on_demand_slicing:
         many_mapped = bool(mapped_target_cells) and len(mapped_target_cells) > max_mapped_nb
         if many_mapped:
@@ -367,19 +368,21 @@ def prepare_wave_intake(
                 f">BUDGET:{budget.peak_memory_mb}"
             )
     else:
-        val_snaps, xmask_snaps = ATPGFormatAdapters.parse_vcd_three_valued_snapshots(
+        val_snaps, xmask_snaps, full_clock_cycles = ATPGFormatAdapters.parse_vcd_three_valued_snapshots(
             vcd_path=vcd_path,
             clock_names=clocks,
             clock_edge=sample_edge,
+            with_clock_cycles=True,
         )
         slicing_metrics = None
 
     cycle_offset = slicing_metrics.window_start_cycle if slicing_metrics else 0
-    total_cycles = (
-        slicing_metrics.total_vcd_cycles
-        if slicing_metrics and slicing_metrics.total_vcd_cycles
-        else len(val_snaps)
-    )
+    if slicing_metrics and slicing_metrics.total_vcd_cycles:
+        total_cycles = slicing_metrics.total_vcd_cycles
+    elif slicing_metrics is None and full_clock_cycles > 0:
+        total_cycles = full_clock_cycles
+    else:
+        total_cycles = len(val_snaps)
     return WaveIntakeResult(
         val_snaps=val_snaps,
         xmask_snaps=xmask_snaps,

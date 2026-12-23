@@ -1,0 +1,60 @@
+{
+  "schema_version": "2.0.0",
+  "project_id": "cross_ip_pattgen",
+  "portable_scope": {
+    "single_clock": true,
+    "non_compressed": true,
+    "zero_delay_shift": true,
+    "covers_reset_and_se": true
+  },
+  "netlist": {
+    "path": "dft/pattgen_scan_clean.v",
+    "top_module": "pattgen"
+  },
+  "library": {
+    "liberty_path": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+    "cell_semantics_profile": "generic_foundry_v1"
+  },
+  "timebase": {
+    "time_unit": "1ns",
+    "time_precision": "1ps",
+    "shift_clock": "UNKNOWN",
+    "capture_clock": "UNKNOWN",
+    "clock_active_edge": "posedge",
+    "shift_clock_period_ns": 10.0,
+    "capture_pulse_count": 1
+  },
+  "chain_direction": "SI_TO_SO",
+  "patterns": {
+    "stil_path": "dft/pattgen_scan.spf",
+    "scandef_path": "dft/pattgen_scan.scandef",
+    "scan_spec_json": "dft/atpg_scan_spec.json",
+    "tb_path": "sim/tb_u0_clean.sv"
+  },
+  "sampling_points": {
+    "shift_sample_edge": "posedge",
+    "strobe_offset_ns": 9.0,
+    "tb_hierarchy_prefix": "tb.dut"
+  },
+  "log_dialect": {
+    "failure_log_path": "sim/u0_clean.flog",
+    "profile_id": ""
+  },
+  "waveform": {
+    "vcd_path": "sim/u0_clean.vcd",
+    "golden_vcd_path": "sim/u0_clean.vcd"
+  },
+  "simulator": {
+    "tool": "iverilog",
+    "zero_delay_mode": true,
+    "tb_path": "sim/tb_u0_clean.sv",
+    "expected_result_version": ""
+  },
+  "resource_budgets": {
+    "solver_timeout_ms": 5000,
+    "replay_timeout_s": 300,
+    "max_solutions": 12,
+    "window_radius": 8,
+    "enable_on_demand_slicing": true
+  }
+}

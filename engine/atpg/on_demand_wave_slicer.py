@@ -724,15 +724,19 @@ class OnDemandWaveSlicer:
                                 x_int = (x_int << 1) | (1 if bit_ch in ("X", "Z") else 0)
                             pending_changes.append((vid, v_int, x_int))
 
+        # End-of-dump state is kept as a snapshot but is not a clock cycle: counting it
+        # would inflate total_vcd_cycles (e.g. a TB `release` after the last edge reads
+        # as an extra capture pulse in protocol checks).
+        trailing_snaps = 0
         if not early_terminated:
             commit_pending()
             if not val_snaps or cur_val != val_snaps[-1] or cur_xmask != xmask_snaps[-1]:
                 if center_cycle is None or (win_hi is not None and observed_cycle_idx <= win_hi):
                     val_snaps.append(dict(cur_val))
                     xmask_snaps.append(dict(cur_xmask))
-                    observed_cycle_idx += 1
+                    trailing_snaps = 1
 
-        total_cycles = max(observed_cycle_idx, len(val_snaps) + skipped_pre_cycles)
+        total_cycles = max(observed_cycle_idx, len(val_snaps) - trailing_snaps + skipped_pre_cycles)
         win_start = win_lo if center_cycle is not None else 0
 
         retained_cycles = len(val_snaps)

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from frontend_passes.canonical_atpg_ir import (
     CanonicalPatternVector,
@@ -710,11 +710,19 @@ class ATPGFormatAdapters:
         vcd_path: Path,
         clock_names: Tuple[str, ...] = ("clk", "clk_i", "scan_clk", "clock"),
         clock_edge: str = "posedge",
-    ) -> Tuple[List[Dict[str, int]], List[Dict[str, int]]]:
+        *,
+        with_clock_cycles: bool = False,
+    ) -> Union[
+        Tuple[List[Dict[str, int]], List[Dict[str, int]]],
+        Tuple[List[Dict[str, int]], List[Dict[str, int]], int],
+    ]:
         """
         Streams an IEEE 1364 `.vcd` waveform line-by-line into dual-rail cycle snapshots:
           - `val_snapshots[t][sig]`: integer bit-vector of logic 0/1 bits at cycle `t`
           - `xmask_snapshots[t][sig]`: integer bit-vector where bit `b == 1` iff bit `b` is `'x'` or `'z'` at cycle `t`!
+
+        A trailing end-of-dump snapshot may follow the last clock edge; it is not a cycle.
+        With `with_clock_cycles=True`, also returns the clock-edge count (excludes that snapshot).
         """
         scope_stack: List[str] = []
         id_to_names: Dict[str, List[str]] = {}
@@ -844,8 +852,11 @@ class ATPGFormatAdapters:
                             pending_changes.append((vid, v_int, x_int))
 
         commit_pending()
+        clock_cycles = len(val_snaps)
         if not val_snaps or cur_val != val_snaps[-1] or cur_xmask != xmask_snaps[-1]:
             val_snaps.append(dict(cur_val))
             xmask_snaps.append(dict(cur_xmask))
 
+        if with_clock_cycles:
+            return val_snaps, xmask_snaps, clock_cycles
         return val_snaps, xmask_snaps
