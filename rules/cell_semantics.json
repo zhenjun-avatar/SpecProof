@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.2.0",
+  "catalog_id": "specproof_scan_cell_semantics_v1_2",
+  "description": "Phase 2 Declarative Cell & Sequential Semantics Catalog. Drives AST compilation and Z3 SMT state-transition synthesis across foundries without modifying core solvers.",
+  "default_profile": "generic_foundry_v1",
+  "next_state_priority": ["RN", "SN", "RET", "ISO", "SE", "DE", "D"],
+  "pins": ["SI", "D", "SE", "RN", "SN", "CK", "DE", "RET", "ISO", "TE", "EN", "GCLK", "Q", "QN"],
+  "supported_semantic_features": [
+    "ASYNC_RESET",
+    "ASYNC_SET",
+    "SCAN_ENABLE",
+    "FUNCTIONAL_DATA",
+    "DATA_ENABLE_HOLD",
+    "CLOCK_EDGE_POSEDGE_NEGEDGE",
+    "LOCKUP_LATCH_LEVEL_SENSITIVE",
+    "Q_QN_OUTPUT_POLARITY",
+    "INTEGRATED_CLOCK_GATING",
+    "RETENTION_HOLD",
+    "ISOLATION_CLAMP"
+  ],
+  "unsupported_cell_patterns": [
+    "^UDP_CUSTOM_",
+    "DUAL_EDGE",
+    "^MASTER_SLAVE_LSSD_",
+    "^ANALOG_",
+    "^PLL_",
+    "^SRAM_MACRO"
+  ],
+  "pin_defaults": {
+    "RN": { "active_val": 0, "state_val": 0 },
+    "SN": { "active_val": 0, "state_val": 1 },
+    "SE": { "active_val": 1 },
+    "DE": { "active_val": 1, "hold_when_inactive": true },
+    "RET": { "active_val": 1, "hold_when_active": true },
+    "ISO": { "active_val": 1, "clamp_val": 0 },
+    "CK": { "active_edge": "posedge", "hold_when_no_edge": true },
+    "Q": { "polarity": "+" },
+    "QN": { "polarity": "!" }
+  },
+  "lockup_latch": {
+    "negative_level_active_val": 0,
+    "positive_level_active_val": 1,
+    "transparent_equation": "Q_t = D_prev",
+    "hold_equation": "Q_t = Q_prev"
+  },
+  "clock_gating": {
+    "cell_prefixes": ["ICG", "CLKGATE", "TLATNTSCA", "CKLNQD", "GCLK", "sky130_fd_sc_hd__dlclkp"],
+    "enable_pins": ["EN", "E", "GATE", "SCE"],
+    "test_enable_pins": ["TE", "SE", "TME", "TEST_EN"],
+    "clock_in_pins": ["CK", "CLK", "CP", "GCLK_IN"],
+    "clock_out_pins": ["GCLK", "Q", "ECK", "CLK_OUT"],
+    "equation": "CK & (EN | TE)"
+  },
+  "isolation_cell": {
+    "cell_prefixes": ["ISO", "ISOLOD", "ISOHID", "LVL_ISO"],
+    "data_in_pins": ["A", "D", "IN"],
+    "iso_en_pins": ["ISO", "ISOLN", "EN"],
+    "out_pins": ["Y", "Z", "Q", "OUT"],
+    "default_clamp_val": 0
+  },
+  "foundry_profiles": {
+    "generic_foundry_v1": {
+      "profile_id": "generic_foundry_v1",
+      "description": "Standard ASIC scan DFF: active-low RN dominates active-low SN, then RET, ISO, SE, DE, D on posedge CK.",
+      "next_state_priority": ["RN", "SN", "RET", "ISO", "SE", "DE", "D"],
+      "rn_active_val": 0,
+      "rn_state_val": 0,
+      "sn_active_val": 0,
+      "sn_state_val": 1,
+      "se_active_val": 1,
+      "de_active_val": 1,
+      "de_hold_when_inactive": true,
+      "ret_active_val": 1,
+      "iso_active_val": 1,
+      "iso_clamp_val": 0,
+      "clock_active_edge": "posedge",
+      "q_polarity": "+"
+    },
+    "sky130_hd_v1": {
+      "profile_id": "sky130_hd_v1",
+      "description": "SkyWater 130nm HD scan cells (sedfxtp / sdfrtp): RESET_B active-low (0), SCD/SCE scan mux, DE data-enable hold.",
+      "next_state_priority": ["RN", "SN", "SE", "DE", "D"],
+      "rn_active_val": 0,
+      "rn_state_val": 0,
+      "sn_active_val": 0,
+      "sn_state_val": 1,
+      "se_active_val": 1,
+      "de_active_val": 1,
+      "de_hold_when_inactive": true,
+      "clock_active_edge": "posedge",
+      "q_polarity": "+"
+    },
+    "foundry_alt_set_priority_active_high_v1": {
+      "profile_id": "foundry_alt_set_priority_active_high_v1",
+      "description": "Alternative foundry library where active-high Preset (SN=1) dominates active-high Clear (RN=1), and DE gates both scan and functional capture (DE > SE > D).",
+      "next_state_priority": ["SN", "RN", "RET", "ISO", "DE", "SE", "D"],
+      "rn_active_val": 1,
+      "rn_state_val": 0,
+      "sn_active_val": 1,
+      "sn_state_val": 1,
+      "se_active_val": 1,
+      "de_active_val": 1,
+      "de_hold_when_inactive": true,
+      "ret_active_val": 1,
+      "iso_active_val": 1,
+      "iso_clamp_val": 0,
+      "clock_active_edge": "posedge",
+      "q_polarity": "+"
+    },
+    "foundry_negedge_qn_scan_v1": {
+      "profile_id": "foundry_negedge_qn_scan_v1",
+      "description": "Negative-edge triggered scan cell library with inverting QN scan-out polarity and active-low scan enable.",
+      "next_state_priority": ["RN", "SN", "SE", "DE", "D"],
+      "rn_active_val": 0,
+      "rn_state_val": 0,
+      "sn_active_val": 0,
+      "sn_state_val": 1,
+      "se_active_val": 0,
+      "de_active_val": 1,
+      "de_hold_when_inactive": true,
+      "clock_active_edge": "negedge",
+      "q_polarity": "!"
+    }
+  },
+  "equations": {
+    "async_reset_active": "Q_next = rn_state_val",
+    "async_set_active": "Q_next = sn_state_val",
+    "retention_hold": "Q_next = Q_prev when RET active",
+    "isolation_clamp": "Q_next = iso_clamp_val when ISO active",
+    "scan_shift": "Q_next = polarity_xor(SI)",
+    "data_enable_hold": "Q_next = Q_prev when DE inactive",
+    "functional_capture": "Q_next = D"
+  },
+  "sky130_sedfxtp": {
+    "has_async_reset": false,
+    "has_data_enable": true,
+    "hold_when_de_inactive": true
+  }
+}

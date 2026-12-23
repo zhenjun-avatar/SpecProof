@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "module": "i2c_scan_top",
+  "vendor_tool": "Generic_IEEE1450",
+  "test_protocol": {
+    "shift_clock": "clk",
+    "capture_clock": "clk",
+    "scan_enable_signal": "scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {}
+  },
+  "scan_chains": [
+    {
+      "chain_id": "i2c_chain",
+      "scan_in_port": "scan_in",
+      "scan_out_port": "scan_out",
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/st0_reg",
+          "rtl_signal": "st0",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/st1_reg",
+          "rtl_signal": "st1",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 2,
+          "cell_path": "u_top/rx_q_reg",
+          "rtl_signal": "rx_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 3,
+          "cell_path": "u_top/so_q_reg",
+          "rtl_signal": "so_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": false
+  },
+  "known_x_sources": [
+    {
+      "signal": "sda_i",
+      "category": "CDC_METASTABLE",
+      "description": "I2C SDA async pad"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+# generated outputs
+artifacts/
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/fixtures/**/_*_out/
+
+# simulation outputs
+*.fsdb
+*.vvp
+*.vcd
+!tests/fixtures/**/*.vcd
+!benchmarks/**/*.vcd
+
+# private / internal docs (only onboarding is public)
+docs/*
+!docs/ATPG_ONBOARDING_CHECKLIST.md
+
+# Linux install packaging (kept locally)
+packaging/
+scripts/build_linux_package.py
+scripts/build_customer_wheel.py
+tests/test_linux_package.py
+tests/test_install_agent_skill.py
+
+# legacy deadlock-diagnosis MVP (kept locally, not part of SpecProof)
+analyzer/
+mvp/
+run_mvp.py
+Dockerfile
+third_party/
+.cursor/skills/traceproof-diagnose/
+benchmarks/case1_*/
+benchmarks/case2_*/
+benchmarks/case3_*/
+benchmarks/case4_*/
+benchmarks/case5_*/
+benchmarks/case6_*/
+benchmarks/case7_*/
+benchmarks/case8_*/
+benchmarks/case9_*/
+benchmarks/case10_*/
+benchmarks/case11_*/
+benchmarks/case12_*/
+engine/anchor_loader.py
+engine/cegar_refiner.py
+engine/incremental_bmc.py
+engine/lazy_ag_controller.py
+engine/solver_backends.py
+engine/solver_driver.py
+engine/vcd_crash_extractor.py
+engine/vcd_exporter.py
+engine/witness_builder.py
+frontend_passes/auto_protocol_extractor.py
+frontend_passes/btor2_loader.py
+frontend_passes/cdc_partitioner.py
+frontend_passes/coi_pruner.py
+frontend_passes/compiler.py
+frontend_passes/invariant_synthesizer.py
+frontend_passes/pass_manager.py
+frontend_passes/scandef_parser.py
+frontend_passes/stil_scanmap_parser.py
+specs/protocol_map.schema.json
+specs/anchor_spec.schema.json
+specs/ag_partition.schema.json
+specs/diagnosis_report.schema.json
+tests/test_traceproof_e2e.py
+scripts/run_real_scenario_stress.py
+.cursorindexingignore
+
+# local / personal
+.specstory/
+.vscode/
+.env
+.env.*
+
+# local tool probes
+benchmarks/case16_opentitan_uart_atpg/scripts/00[b-i]_*.sh
+benchmarks/cross_ip_validation/scripts/_*.py

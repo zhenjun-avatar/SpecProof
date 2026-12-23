@@ -1,0 +1,192 @@
+{
+  "schema_version": "1.0.0",
+  "manifest_id": "case20_production_sram_ctrl_v1",
+  "target_id": "sram_ctrl",
+  "case_id": "case20_production_scan_debug",
+  "plan_ref": "docs/ATPG_ONBOARDING_CHECKLIST.md + .cursor/skills/traceproof-atpg-debug/SKILL.md",
+  "description": "Production-like multi-class scan debug pack on real OpenTitan sram_ctrl gate DFT artifacts. Mixes S4 option-A contract scenarios with SE-drop / async-reset / multi-cell / secondary-clock faults. Uses existing declared_* VCDs (no pin hardcoding). Blind-class faults remain counts_toward_s4=false.",
+  "dut_artifact_root": "artifacts/cross_ip_sram_ctrl_out",
+  "scenarios": [
+    {
+      "id": "p0_clean",
+      "fault_class": "NONE",
+      "counts_toward_s4": true,
+      "sim_vcd": "sim/declared_u0_clean.vcd",
+      "sim_flog": "sim/declared_u0_clean.flog",
+      "diagnosis_glob": "diag_p0_clean/**/atpg_diagnosis*.json",
+      "target_rule": {"kind": "NONE"},
+      "observability": {"dump": "scan_q_nets", "notes": "Reuse declared U0 flush VCD"},
+      "expected": {
+        "status_in": ["NO_FAILURE_DETECTED"],
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE", "LOCAL_CAUSE_PROVEN", "FAILURE_SET_EXPLAINED"]
+      }
+    },
+    {
+      "id": "p4_tail_stuck",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": true,
+      "sim_vcd": "sim/declared_u4_stuck_at.vcd",
+      "sim_flog": "sim/declared_u4_stuck_at.flog",
+      "diagnosis_glob": "diag_p4_tail_stuck/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "TAIL",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "scan_q_nets_anchors"},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN"],
+        "evidence_grade_level_min": 2,
+        "evidence_grade_level_max": 4,
+        "forbid_status": ["NO_FAILURE_DETECTED", "DIAGNOSED_ROOT_CAUSE"]
+      }
+    },
+    {
+      "id": "p2_scan_en_drop",
+      "fault_class": "SCAN_ENABLE_DROP_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "sim_vcd": "sim/declared_b2_scan_en_drop.vcd",
+      "sim_flog": "sim/declared_b2_scan_en_drop.flog",
+      "diagnosis_glob": "diag_p2_scan_en_drop/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "SCAN_ENABLE",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "LOCAL_CAUSE_PROVEN",
+          "COMPONENT_VIOLATION_PROVEN",
+          "BEHAVIOR_VIOLATION_PROVEN",
+          "DIVERGENCE_LOCATED",
+          "FAILURE_SET_EXPLAINED"
+        ],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "p1_reset_during_shift",
+      "fault_class": "ASYNC_RESET_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "sim_vcd": "sim/declared_b1_reset_during_shift.vcd",
+      "sim_flog": "sim/declared_b1_reset_during_shift.flog",
+      "diagnosis_glob": "diag_p1_reset_during_shift/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "ASYNC_RESET",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "LOCAL_CAUSE_PROVEN",
+          "COMPONENT_VIOLATION_PROVEN",
+          "BEHAVIOR_VIOLATION_PROVEN",
+          "DIVERGENCE_LOCATED",
+          "FAILURE_SET_EXPLAINED"
+        ],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "p3_capture_x",
+      "fault_class": "ASYNC_PRIMARY_X_AT_CAPTURE",
+      "counts_toward_s4": true,
+      "sim_vcd": "sim/declared_p3_capture_x.vcd",
+      "sim_flog": "sim/declared_p3_capture_x.flog",
+      "diagnosis_glob": "diag_p3_capture_x/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "KNOWN_X_SOURCE",
+        "fail_closed_if_unresolved": true
+      },
+      "protocol": {
+        "capture_pulses": 1,
+        "phase": "CAPTURE"
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "FAILURE_SET_EXPLAINED",
+          "LOCAL_CAUSE_PROVEN"
+        ],
+        "evidence_grade_level_min": 4,
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "p4_multi_cell",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": false,
+      "sim_vcd": "sim/declared_b4_stuck_multi.vcd",
+      "sim_flog": "sim/declared_b4_stuck_multi.flog",
+      "diagnosis_glob": "diag_p4_multi_cell/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELLS",
+        "select": ["HEAD", "MID", "TAIL"],
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "LOCAL_CAUSE_PROVEN",
+          "COMPONENT_VIOLATION_PROVEN",
+          "BEHAVIOR_VIOLATION_PROVEN",
+          "DIVERGENCE_LOCATED",
+          "FAILURE_SET_EXPLAINED",
+          "AMBIGUOUS"
+        ],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "p5_secondary_clock_hold",
+      "fault_class": "SECONDARY_CLOCK_HOLD_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "netlist": "dft/sram_ctrl_dualclk_icg_lockup_scan.v",
+      "scan_spec": "dft/sram_ctrl_dualclk_icg_lockup_spec.json",
+      "scandef": "",
+      "golden_vcd": "",
+      "sim_vcd": "sim/declared_b5_secondary_clock_hold.vcd",
+      "sim_flog": "sim/declared_b5_secondary_clock_hold.flog",
+      "diagnosis_glob": "diag_p5_secondary_clock_hold/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "SECONDARY_CLOCK",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "FAILURE_SET_EXPLAINED",
+          "LOCAL_CAUSE_PROVEN"
+        ],
+        "evidence_grade_level_min": 4,
+        "forbid_status": ["NO_FAILURE_DETECTED"],
+        "notes": "Dual-clock (clk_i + clk_otp_i) + ICG (gclk_otp) + cross-domain lockup latch: secondary clock hold freezes OTP-domain scan cells and reaches L4"
+      }
+    },
+    {
+      "id": "p6_edt_compressed_multi_chain",
+      "fault_class": "EDT_COMPRESSED_INTERNAL_CHAIN_FAULT",
+      "counts_toward_s4": false,
+      "netlist": "dft/sram_ctrl_edt_compressed_scan.v",
+      "scan_spec": "dft/sram_ctrl_edt_compressed_spec.json",
+      "scandef": "",
+      "golden_vcd": "",
+      "sim_vcd": "sim/declared_p6_edt_compressed.vcd",
+      "sim_flog": "sim/declared_p6_edt_compressed.flog",
+      "diagnosis_glob": "diag_p6_edt_compressed_multi_chain/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "NONE"
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "FAILURE_SET_EXPLAINED",
+          "LOCAL_CAUSE_PROVEN"
+        ],
+        "evidence_grade_level_min": 4,
+        "forbid_status": ["NO_FAILURE_DETECTED"],
+        "notes": "4-chain XOR space compactor + X-masking: MaxSAT de-aliasing + VCD corroboration isolates internal chain int_c2 and reaches L4"
+      }
+    }
+  ]
+}

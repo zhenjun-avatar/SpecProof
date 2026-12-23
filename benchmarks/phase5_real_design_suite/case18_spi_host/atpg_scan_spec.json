@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "module": "spi_host_scan",
+  "vendor_tool": "Generic_IEEE1450",
+  "test_protocol": {
+    "shift_clock": "clk_spi",
+    "capture_clock": "clk_spi",
+    "scan_enable_signal": "scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {}
+  },
+  "scan_chains": [
+    {
+      "chain_id": "spi_chain",
+      "scan_in_port": "scan_in",
+      "scan_out_port": "scan_out",
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/c0_reg",
+          "rtl_signal": "c0",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gclk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/c1_reg",
+          "rtl_signal": "c1",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gclk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 2,
+          "cell_path": "u_top/c2_reg",
+          "rtl_signal": "c2",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gclk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 3,
+          "cell_path": "u_top/c3_reg",
+          "rtl_signal": "c3",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gclk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": false
+  },
+  "known_x_sources": [],
+  "clock_gating": {
+    "gated_clock": "gclk",
+    "ungated_clock": "clk_spi",
+    "enable": "spi_clk_en"
+  }
+}

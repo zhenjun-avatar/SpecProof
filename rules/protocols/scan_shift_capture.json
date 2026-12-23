@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_protocols_scan_shift_capture_v1",
+  "precedence_tier": "builtin",
+  "rtl_scan_mux_inference": {
+    "description": "Recognizes RTL-modeled scan chains where `always_ff` registers use `scan_en ? scan_in : func_d` ternary muxes.",
+    "scan_enable_regex": "(?:^|__|_)(?:scan_en|se|test_se|dft_se|shift_en)(?:_i|_o)?$",
+    "scan_in_regex": "(?:^|__|_)(?:scan_in|si|tdi|edt_si|ch\\d+_si)(?:_\\d+)?(?:_i)?$",
+    "scan_out_regex": "(?:^|__|_)(?:scan_out|so|tdo|edt_so|ch\\d+_so)(?:_ch\\d+|_\\d+)?(?:_o)?$",
+    "test_mode_regex": "(?:^|__|_)(?:test_mode|tm|dft_mode|atpg_mode|scan_mode)(?:_i)?$"
+  }
+}

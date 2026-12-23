@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "manifest_id": "sram_ctrl_scenario_v1",
+  "target_id": "sram_ctrl",
+  "plan_ref": "docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md:S4_option_A",
+  "description": "Enable S4 via U0 (legacy sim) + U4 TAIL (declared flow 08). U3 deferred — known_x are memory blackbox nets, not primary capture-X.",
+  "scenarios": [
+    {
+      "id": "u0_clean",
+      "fault_class": "NONE",
+      "counts_toward_s4": true,
+      "diagnosis_glob": "diag_contract_u0/**/atpg_diagnosis*.json",
+      "target_rule": {"kind": "NONE"},
+      "observability": {
+        "dump": "dut_l1",
+        "notes": "Declared NONE uses 2*N shift flush (same as gate U0). dut_l1 dump required so diagnose can conclude NO_FAILURE_DETECTED (port-only VCD → INSUFFICIENT_EVIDENCE)."
+      },
+      "expected": {
+        "status_in": ["NO_FAILURE_DETECTED"],
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE", "FAILURE_SET_EXPLAINED", "LOCAL_CAUSE_PROVEN"]
+      }
+    },
+    {
+      "id": "u4_stuck_at",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": true,
+      "diagnosis_glob": "diag_contract_u4/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "TAIL",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {
+        "dump": "dut_l1_plus_forced_cell",
+        "required_for_grade": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN"]
+      },
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN"],
+        "evidence_grade_level_min": 2,
+        "evidence_grade_level_max": 3,
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://specproof.ai/schemas/atpg_diagnosis_report.schema.json",
+  "title": "SpecProof Deterministic ATPG Scan Simulation Diagnosis Report Schema",
+  "description": "Standardized output contract emitted by the SpecProof Six-Layer ATPG SAT/MaxSAT diagnosis engine and Layer-6 Evidence Verifier.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "evidence_status",
+    "diagnosed_mode",
+    "module",
+    "failure_coordinates",
+    "root_cause_summary",
+    "evidence_verification",
+    "remediation_actions"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "status": {
+      "type": "string",
+      "enum": [
+        "DIAGNOSED_ROOT_CAUSE",
+        "NO_FAILURE_DETECTED",
+        "DIVERGENCE_LOCATED",
+        "BEHAVIOR_VIOLATION_PROVEN",
+        "ROOT_CAUSE_CANDIDATE",
+        "AMBIGUOUS",
+        "MODEL_INCONSISTENT",
+        "INSUFFICIENT_EVIDENCE",
+        "UNSAT_CONSTRAINTS",
+        "UNSUPPORTED_FEATURE",
+        "INCONCLUSIVE"
+      ]
+    },
+    "evidence_status": {
+      "type": "string",
+      "enum": [
+        "NO_FAILURE_DETECTED",
+        "FAILURE_OBSERVED",
+        "DIVERGENCE_LOCATED",
+        "BEHAVIOR_VIOLATION_PROVEN",
+        "ROOT_CAUSE_CANDIDATE",
+        "ROOT_CAUSE_PROVEN",
+        "VERIFIED_BY_REPLAY",
+        "AMBIGUOUS",
+        "MODEL_INCONSISTENT",
+        "INSUFFICIENT_EVIDENCE",
+        "UNSAT_CONSTRAINTS",
+        "UNSUPPORTED_FEATURE",
+        "INCONCLUSIVE"
+      ]
+    },
+    "diagnosed_mode": {
+      "type": "string",
+      "enum": ["shift_broken", "capture_x_mismatch", "edt_decompression", "composite_edt_capture"]
+    },
+    "module": { "type": "string" },
+    "vendor_tool": { "type": "string" },
+    "failure_coordinates": {
+      "type": "object",
+      "required": ["phase", "pattern_id", "first_fail_cycle"],
+      "properties": {
+        "phase": { "type": "string", "enum": ["SHIFT_LOAD_UNLOAD", "CAPTURE_STROBE", "EDT_COMPRESSED_UNLOAD", "NONE"] },
+        "pattern_id": { "type": "string" },
+        "chain_id": { "type": "string" },
+        "first_fail_cycle": { "type": "integer" },
+        "broken_cell_index": { "type": "integer" },
+        "broken_cell_rtl_signal": { "type": "string" },
+        "broken_cell_hier_path": { "type": "string" },
+        "expected_symbol": { "type": "string" },
+        "simulated_symbol": { "type": "string" }
+      }
+    },
+    "shift_broken_analysis": {
+      "type": "object",
+      "properties": {
+        "divergence_cell_index": { "type": "integer" },
+        "divergence_shift_cycle": { "type": "integer" },
+        "violated_pin_type": {
+          "type": "string",
+          "enum": [
+            "ASYNC_RESET",
+            "ASYNC_SET",
+            "SCAN_ENABLE",
+            "CLOCK_GATING",
+            "MISSING_LOCKUP_LATCH",
+            "CELL_STATE_CONFLICT",
+            "SCAN_PATH",
+            "SCAN_MUX"
+          ]
+        },
+        "violated_net": { "type": "string" },
+        "sat_prime_implicant": { "type": "object" },
+        "causal_propagation_path": { "type": "array", "items": { "type": "string" } },
+        "observation_provenance": { "type": "string" },
+        "forward_reproduction_verified": { "type": "boolean" },
+        "counterfactual_verified": { "type": "boolean" },
+        "fault_classification_candidates": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "capture_x_mismatch_analysis": {
+      "type": "object",
+      "properties": {
+        "encoding_scheme": { "type": "string", "const": "Dual_Rail_Three_Valued_0_1_X" },
+        "affected_scan_cells": { "type": "array", "items": { "type": "string" } },
+        "root_x_sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["signal", "category"],
+            "properties": {
+              "signal": { "type": "string" },
+              "category": { "type": "string" },
+              "propagation_cone_path": { "type": "array", "items": { "type": "string" } },
+              "unmasked_gate_chain": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "masked_innocent_x_sources": {
+          "type": "array",
+          "description": "X sources present in the netlist that were provably blocked in ALL Dual-Rail SAT models by controlling values (AND-0 / OR-1).",
+          "items": { "type": "string" }
+        },
+        "alternative_x_sources": {
+          "type": "array",
+          "description": "Unchosen X sources that can also propagate X to the target capture register(s) if an alternative cut is selected.",
+          "items": { "type": "string" }
+        },
+        "counterfactual_verified": { "type": "boolean" }
+      }
+    },
+    "edt_compression_analysis": {
+      "type": "object",
+      "properties": {
+        "failed_external_channels": { "type": "array", "items": { "type": "string" } },
+        "syndrome_count": { "type": "integer" },
+        "evaluated_patterns": { "type": "array", "items": { "type": "string" } },
+        "maxsat_candidate_internal_chains": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rank", "cardinality", "internal_chains", "faulty_cells"],
+            "properties": {
+              "rank": { "type": "integer" },
+              "cardinality": { "type": "integer" },
+              "internal_chains": { "type": "array", "items": { "type": "string" } },
+              "faulty_cells": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "evidence_verification": {
+      "type": "object",
+      "required": ["evidence_status", "counterfactual_verified", "is_unique_minimal_explanation", "verification_checklist"],
+      "properties": {
+        "evidence_status": { "type": "string" },
+        "counterfactual_verified": { "type": "boolean" },
+        "is_unique_minimal_explanation": { "type": "boolean" },
+        "minimized_prime_implicant": { "type": "object" },
+        "competing_candidates": { "type": "array" },
+        "assumptions_and_boundaries": { "type": "array", "items": { "type": "string" } },
+        "verification_checklist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step_id", "description", "passed", "detail"],
+            "properties": {
+              "step_id": { "type": "string" },
+              "description": { "type": "string" },
+              "passed": { "type": "boolean" },
+              "detail": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "root_cause_summary": { "type": "string" },
+    "remediation_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target_tool", "command_or_patch", "rationale"],
+        "properties": {
+          "target_tool": {
+            "type": "string",
+            "enum": ["Synopsys_TetraMAX_Tcl", "Siemens_Tessent_Dofile", "IEEE1450_SPF_Constraint", "RTL_DFT_Fix"]
+          },
+          "command_or_patch": { "type": "string" },
+          "rationale": { "type": "string" }
+        }
+      }
+    }
+  }
+}

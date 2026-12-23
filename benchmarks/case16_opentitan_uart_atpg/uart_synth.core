@@ -1,0 +1,38 @@
+CAPI=2:
+# Slim UART synthesis core: real OpenTitan UART RTL without TL-UL DMI/JTAG extras.
+name: "traceproof:opentitan:uart_synth:0.1"
+description: "OpenTitan UART for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:prim:alert
+      - lowrisc:prim:fifo
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:trans_intg
+    files:
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart_reg_pkg.sv
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart_reg_top.sv
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart_rx.sv
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart_tx.sv
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart_core.sv
+      - ${OT_ROOT}/hw/ip/uart/rtl/uart.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: uart

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_scan_report_dialects_v1",
+  "precedence_tier": "builtin",
+  "profiles": [
+    {
+      "profile_id": "synopsys_tmax_report_scan_cells",
+      "vendor_family": "Synopsys_TMAX_DFTMAX",
+      "record_type": "tabular_scan_cell",
+      "line_regex": "^\\s*(?P<chain_id>\\S+)\\s+(?P<cell_index>\\d+)\\s+(?P<cell_path>\\S+)\\s+(?P<rtl_signal>\\S+)(?:\\s+(?P<polarity>[+!]))?(?:\\s+(?P<clock_domain>\\S+))?\\s*$"
+    },
+    {
+      "profile_id": "csv_scan_cell_table",
+      "vendor_family": "Generic_CSV",
+      "record_type": "tabular_scan_cell",
+      "line_regex": "^\\s*(?P<chain_id>[^,\\s]+)\\s*,\\s*(?P<cell_index>\\d+)\\s*,\\s*(?P<cell_path>[^,\\s]+)\\s*,\\s*(?P<rtl_signal>[^,\\s]+)(?:\\s*,\\s*(?P<polarity>[+!]))?(?:\\s*,\\s*(?P<clock_domain>[^,\\s]+))?\\s*$"
+    },
+    {
+      "profile_id": "siemens_tessent_tcd_scan_cell",
+      "vendor_family": "Siemens_Tessent_EDT",
+      "record_type": "tabular_scan_cell",
+      "line_regex": "^\\s*scan_cell\\s*\\(\\s*(?P<cell_index>\\d+)\\s*,\\s*\"?(?P<chain_id>[^\",\\s]+)\"?\\s*,\\s*\"?(?P<cell_path>[^\",\\s]+)\"?\\s*,\\s*\"?(?P<rtl_signal>[^\",\\s]+)\"?(?:\\s*,\\s*\"?(?P<polarity>[+!INVN]+)\"?)?(?:\\s*,\\s*\"?(?P<clock_domain>[^\",\\s\\)]+)\"?)?\\s*\\)\\s*;?\\s*$"
+    }
+  ]
+}

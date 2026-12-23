@@ -1,0 +1,88 @@
+$date
+	Tue Dec 22 17:25:50 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_sram_cap $end
+$var wire 1 ! sram_rdata_bb $end
+$var wire 1 " scan_out $end
+$var reg 1 # clk $end
+$var reg 1 $ rst_n $end
+$var reg 1 % scan_en $end
+$var reg 1 & scan_in $end
+$var reg 1 ' sram_init_done $end
+$var reg 1 ( sram_re $end
+$scope module dut $end
+$var wire 1 ) cap_d $end
+$var wire 1 # clk $end
+$var wire 1 $ rst_n $end
+$var wire 1 % scan_en $end
+$var wire 1 & scan_in $end
+$var wire 1 " scan_out $end
+$var wire 1 ' sram_init_done $end
+$var wire 1 ( sram_re $end
+$var wire 1 ! sram_rdata_bb $end
+$var reg 1 * a $end
+$var reg 1 + b $end
+$var reg 1 , c $end
+$var reg 1 - d $end
+$upscope $end
+$scope module u_mem $end
+$var wire 1 # clk $end
+$var wire 1 ( re $end
+$var reg 1 ! rdata $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+0-
+0,
+0+
+0*
+x)
+1(
+0'
+1&
+1%
+0$
+0#
+0"
+x!
+$end
+#2000
+1$
+#5000
+1*
+1#
+#10000
+0#
+#15000
+1+
+1#
+#20000
+0#
+#25000
+1,
+1#
+#30000
+0#
+#35000
+1"
+1-
+1#
+#36000
+0%
+#40000
+0#
+#45000
+x,
+1#
+#46000

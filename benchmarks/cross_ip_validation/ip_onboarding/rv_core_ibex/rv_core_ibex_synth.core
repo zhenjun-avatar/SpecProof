@@ -1,0 +1,30 @@
+CAPI=2:
+# Onboarding scaffold — replace files: with FuseSoC-resolved OT RTL after validation.
+# Status: SCAFFOLD (does not satisfy plan§1 until gate artifacts exist).
+name: "traceproof:opentitan:rv_core_ibex_synth:0.1"
+description: "OpenTitan rv_core_ibex SKY130 synthesis scaffold (hw/ip/rv_core_ibex)"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+    files:
+      # TODO: list concrete /home/.../hw/ip/rv_core_ibex/rtl/*.sv after FuseSoC probe
+      - PLACEHOLDER_ADD_OT_RTL_FILES
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: rv_core_ibex

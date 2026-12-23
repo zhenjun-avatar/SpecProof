@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_compression_xor_edt_v1",
+  "precedence_tier": "vendor",
+  "compression_architectures": {
+    "XOR_SPACE_COMPACTOR": {
+      "vendor": "Synopsys_DFTMAX",
+      "operator": "BITWISE_XOR",
+      "supports_x_masking": true
+    },
+    "TESSENT_EDT_MASKED_XOR": {
+      "vendor": "Siemens_Tessent_EDT",
+      "operator": "MASKED_XOR_TREE",
+      "supports_x_masking": true,
+      "default_configuration_cycles": 0
+    }
+  }
+}

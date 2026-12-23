@@ -1,0 +1,84 @@
+$date
+	Tue Dec 22 17:25:49 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_i2c_cap $end
+$var wire 1 ! scan_out $end
+$var reg 1 " clk $end
+$var reg 1 # i2c_rx_en $end
+$var reg 1 $ rst_n $end
+$var reg 1 % scan_en $end
+$var reg 1 & scan_in $end
+$var reg 1 ' sda_i $end
+$scope module dut $end
+$var wire 1 " clk $end
+$var wire 1 # i2c_rx_en $end
+$var wire 1 $ rst_n $end
+$var wire 1 % scan_en $end
+$var wire 1 & scan_in $end
+$var wire 1 ! scan_out $end
+$var wire 1 ' sda_i $end
+$var wire 1 ( rx_d $end
+$var reg 1 ) rx_q $end
+$var reg 1 * so_q $end
+$var reg 1 + st0 $end
+$var reg 1 , st1 $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+0,
+0+
+0*
+0)
+0(
+0'
+1&
+1%
+0$
+0#
+0"
+0!
+$end
+#2000
+1$
+#5000
+1+
+1"
+#10000
+0"
+#15000
+1,
+1"
+#20000
+0"
+#25000
+1)
+1"
+#30000
+0"
+#35000
+1!
+1*
+1"
+#36000
+x(
+x'
+1#
+0%
+#40000
+0"
+#45000
+x)
+0+
+1"
+#46000

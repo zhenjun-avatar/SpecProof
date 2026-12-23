@@ -1,0 +1,50 @@
+CAPI=2:
+# Real OpenTitan SPI_HOST RTL for SKY130 synth→scan→ATPG (plan§1 M3).
+name: "traceproof:opentitan:spi_host_synth:0.1"
+description: "OpenTitan spi_host for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:prim:flop_en
+      - lowrisc:prim:racl_error_arb
+      - lowrisc:prim:alert
+      - lowrisc:prim:fifo
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:adapter_reg_racl
+      - lowrisc:tlul:adapter_sram_racl
+      - lowrisc:tlul:socket_1n
+      - lowrisc:tlul:trans_intg
+      - lowrisc:ip:spi_device_pkg
+    files:
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_reg_pkg.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_cmd_pkg.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_shift_register.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_byte_select.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_byte_merge.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_fsm.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_core.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_command_queue.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_data_fifos.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_reg_top.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host_window.sv
+      - ${OT_ROOT}/hw/ip/spi_host/rtl/spi_host.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: spi_host

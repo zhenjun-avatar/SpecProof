@@ -1,0 +1,58 @@
+$date
+	Tue Dec 22 17:25:51 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_timing_shift $end
+$var wire 1 ! scan_out $end
+$var reg 1 " clk $end
+$var reg 1 # rst_n $end
+$var reg 1 $ scan_en $end
+$var reg 1 % scan_in $end
+$scope module dut $end
+$var wire 1 " clk $end
+$var wire 1 # rst_n $end
+$var wire 1 $ scan_en $end
+$var wire 1 % scan_in $end
+$var wire 1 ! scan_out $end
+$var reg 1 & t0 $end
+$var reg 1 ' t1 $end
+$var reg 1 ( t2 $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+0(
+0'
+0&
+1%
+1$
+0#
+0"
+0!
+$end
+#2000
+1#
+#5000
+1&
+1"
+#6000
+0'
+#10000
+0"
+#15000
+0'
+1"
+#20000
+0"
+#25000
+1"
+#26000

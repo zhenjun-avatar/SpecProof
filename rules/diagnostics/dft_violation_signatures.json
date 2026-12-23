@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_diagnostics_dft_violations_v1",
+  "precedence_tier": "builtin",
+  "dft_violation_signatures": {
+    "ASYNC_RESET_GLITCH_DURING_SHIFT": {
+      "severity": "CRITICAL",
+      "violated_pin": "RN",
+      "description": "Asynchronous reset/clear deasserts or glitches active during scan `load_unload` shift phase because `test_mode` bypass/clamp is missing or gated."
+    },
+    "SCAN_ENABLE_DROPPED_DURING_SHIFT": {
+      "severity": "CRITICAL",
+      "violated_pin": "SE",
+      "description": "Local Scan Enable (`SE`) dropped to functional mode (0) during a shift cycle, causing the flip-flop to capture functional `D` instead of shifting `SI`."
+    },
+    "CLOCK_DOMAIN_MIXING_WITHOUT_LOCKUP": {
+      "severity": "HIGH",
+      "violated_pin": "CK",
+      "description": "Adjacent scan cells `FF_{k-1}` and `FF_k` belong to different clock trees or opposite edges without an intervening negative-edge Lockup Latch."
+    },
+    "CAPTURE_X_PROPAGATION_FROM_UNISOLATED_SOURCE": {
+      "severity": "HIGH",
+      "violated_pin": "D",
+      "description": "Unknown value (`X`) from uninitialized SRAM/RF, analog macro, or CDC path propagated through unmasked combinational logic into scan cell `{target_cell}` during Capture."
+    },
+    "EDT_XOR_COMPACTOR_INTERNAL_CHAIN_FAULT": {
+      "severity": "HIGH",
+      "violated_pin": "SO",
+      "description": "External compressed channel mismatch traced via MaxSAT minimum-cardinality de-aliasing to internal scan sub-chain(s) `{internal_chains}`."
+    }
+  }
+}

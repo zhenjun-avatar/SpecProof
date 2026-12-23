@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_atpg_fault_models_v1",
+  "description": "Declarative simulation-fault classes used AFTER model-based localization. Classification never precedes component diagnosis.",
+  "fault_count_assumption": 1,
+  "classes": {
+    "SCAN_DATA_PATH": [
+      "SIGNAL_FORCED_OR_STUCK_IN_SIM",
+      "SCAN_CHAIN_OPEN_OR_DISCONNECT",
+      "SCAN_CHAIN_ORDER_OR_POLARITY_MISMATCH",
+      "SCAN_MUX_PORT_OR_SELECT_ERROR",
+      "SCAN_INPUT_DRIVE_ERROR"
+    ],
+    "SCAN_CONTROL_PATH": [
+      "SCAN_ENABLE_DROPPED_DURING_SHIFT",
+      "ASYNC_RESET_GLITCH_DURING_SHIFT",
+      "ASYNC_SET_GLITCH_DURING_SHIFT",
+      "TEST_MODE_MISCONFIGURED",
+      "DATA_ENABLE_HOLD_VIOLATION"
+    ],
+    "CLOCK_AND_TIMING": [
+      "MISSING_CLOCK_PULSE",
+      "EXTRA_CLOCK_PULSE",
+      "WRONG_CLOCK_EDGE",
+      "CLOCK_GATING",
+      "MISSING_LOCKUP_LATCH",
+      "TIMING_VIOLATION_REQUIRES_SDF"
+    ],
+    "CAPTURE_X": [
+      "CAPTURE_X_PROPAGATION_FROM_UNISOLATED_SOURCE"
+    ],
+    "COMPRESSION": [
+      "EDT_XOR_COMPACTOR_INTERNAL_CHAIN_FAULT"
+    ],
+    "SIM_ENV_AND_MODEL": [
+      "TESTBENCH_DRIVE_ERROR",
+      "STIL_PROCEDURE_ERROR",
+      "LIBERTY_VERILOG_MODEL_MISMATCH",
+      "SCANDEF_NETLIST_ORDER_MISMATCH",
+      "VCD_SAMPLING_ERROR",
+      "FORCE_RELEASE_RESIDUE",
+      "UNKNOWN_MECHANISM"
+    ]
+  }
+}

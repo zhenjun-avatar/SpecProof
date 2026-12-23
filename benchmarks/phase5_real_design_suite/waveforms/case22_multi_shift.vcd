@@ -1,0 +1,108 @@
+$date
+	Tue Dec 22 17:25:51 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_multi_shift $end
+$var wire 1 ! scan_out_1 $end
+$var wire 1 " scan_out_0 $end
+$var reg 1 # clk_a $end
+$var reg 1 $ clk_b $end
+$var reg 1 % irq_mask $end
+$var reg 1 & rst_n $end
+$var reg 1 ' scan_en $end
+$var reg 1 ( scan_in_0 $end
+$var reg 1 ) scan_in_1 $end
+$var reg 1 * test_mode $end
+$scope module dut $end
+$var wire 1 # clk_a $end
+$var wire 1 $ clk_b $end
+$var wire 1 % irq_mask $end
+$var wire 1 & rst_n $end
+$var wire 1 ' scan_en $end
+$var wire 1 ( scan_in_0 $end
+$var wire 1 ) scan_in_1 $end
+$var wire 1 * test_mode $end
+$var wire 1 ! scan_out_1 $end
+$var wire 1 " scan_out_0 $end
+$scope module u_gpio $end
+$var wire 1 + cell_rst_n $end
+$var wire 1 # clk $end
+$var wire 1 % irq_mask $end
+$var wire 1 & rst_n $end
+$var wire 1 ' scan_en $end
+$var wire 1 ( scan_in $end
+$var wire 1 " scan_out $end
+$var wire 1 * test_mode $end
+$var reg 1 , d0 $end
+$var reg 1 - d1 $end
+$upscope $end
+$scope module u_spi $end
+$var wire 1 $ clk $end
+$var wire 1 & rst_n $end
+$var wire 1 ' scan_en $end
+$var wire 1 ) scan_in $end
+$var wire 1 ! scan_out $end
+$var reg 1 . s0 $end
+$var reg 1 / s1 $end
+$upscope $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+0/
+0.
+0-
+0,
+0+
+0*
+1)
+1(
+1'
+0&
+0%
+0$
+0#
+0"
+0!
+$end
+#2000
+1+
+1&
+#5000
+1,
+1#
+#6000
+0+
+1%
+#7000
+1.
+1$
+#10000
+0#
+#14000
+0$
+#15000
+1#
+#16000
+1+
+0%
+#20000
+0#
+#21000
+1!
+1/
+1$
+#25000
+1"
+1-
+1#
+#26000

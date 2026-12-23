@@ -1,0 +1,2 @@
+pattern pat_edt_0, channel edt_so_ch0, shift_cycle 1, expected L, got H
+pattern pat_edt_0, channel edt_so_ch1, shift_cycle 1, expected L, got H

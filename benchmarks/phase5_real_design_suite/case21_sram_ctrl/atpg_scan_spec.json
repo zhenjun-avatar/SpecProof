@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "module": "sram_ctrl_scan",
+  "vendor_tool": "Generic_IEEE1450",
+  "test_protocol": {
+    "shift_clock": "clk",
+    "capture_clock": "clk",
+    "scan_enable_signal": "scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {}
+  },
+  "scan_chains": [
+    {
+      "chain_id": "sram_chain",
+      "scan_in_port": "scan_in",
+      "scan_out_port": "scan_out",
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/a_reg",
+          "rtl_signal": "a",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/b_reg",
+          "rtl_signal": "b",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 2,
+          "cell_path": "u_top/c_reg",
+          "rtl_signal": "c",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 3,
+          "cell_path": "u_top/d_reg",
+          "rtl_signal": "d",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": false
+  },
+  "known_x_sources": [
+    {
+      "signal": "sram_rdata_bb",
+      "category": "UNINIT_MEMORY",
+      "description": "SRAM blackbox read data"
+    }
+  ]
+}

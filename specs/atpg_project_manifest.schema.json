@@ -1,0 +1,153 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://specproof.ai/schemas/atpg_project_manifest.schema.json",
+  "title": "SpecProof Versioned ATPG Project Manifest (Phase 2 Portable Baseline)",
+  "description": "Versioned declarative project manifest specifying netlist, standard-cell library/foundry profile, timebase, scan chain direction, patterns, sampling points, failure-log dialect, waveform path, simulator, resource budgets, and canonical coordinate remapping.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "project_id",
+    "netlist",
+    "waveform"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["2.0.0"]
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "portable_scope": {
+      "type": "object",
+      "properties": {
+        "single_clock": { "type": "boolean", "default": true },
+        "non_compressed": { "type": "boolean", "default": true },
+        "zero_delay_shift": { "type": "boolean", "default": true },
+        "covers_reset_and_se": { "type": "boolean", "default": true }
+      }
+    },
+    "netlist": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "top_module": { "type": "string" }
+      }
+    },
+    "library": {
+      "type": "object",
+      "properties": {
+        "liberty_path": { "type": "string" },
+        "cell_semantics_profile": { "type": "string", "default": "generic_foundry_v1" },
+        "cell_semantics_catalog_path": { "type": "string" }
+      }
+    },
+    "timebase": {
+      "type": "object",
+      "properties": {
+        "time_unit": { "type": "string", "default": "1ns" },
+        "time_precision": { "type": "string", "default": "1ps" },
+        "shift_clock": { "type": "string", "default": "UNKNOWN" },
+        "capture_clock": { "type": "string", "default": "UNKNOWN" },
+        "clock_active_edge": { "type": "string", "enum": ["posedge", "negedge", "both"], "default": "posedge" },
+        "shift_clock_period_ns": { "type": "number", "default": 10.0 },
+        "capture_pulse_count": { "type": "integer", "minimum": 1, "default": 1 }
+      }
+    },
+    "chain_direction": {
+      "type": "string",
+      "enum": ["SI_TO_SO", "SO_TO_SI"],
+      "default": "SI_TO_SO",
+      "description": "Scan shift direction: SI_TO_SO (index 0 at scan_in) or SO_TO_SI (index 0 at scan_out)."
+    },
+    "patterns": {
+      "type": "object",
+      "properties": {
+        "stil_path": { "type": "string" },
+        "scandef_path": { "type": "string" },
+        "tcd_report_path": { "type": "string" },
+        "scan_spec_json": { "type": "string" },
+        "tb_path": {
+          "type": "string",
+          "description": "Optional explicit ATPG/scan testbench path for Replay (Phase 10)."
+        }
+      }
+    },
+    "sampling_points": {
+      "type": "object",
+      "properties": {
+        "shift_sample_edge": { "type": "string", "enum": ["posedge", "negedge", "both"], "default": "posedge" },
+        "strobe_offset_ns": { "type": "number", "default": 9.0 },
+        "tb_hierarchy_prefix": { "type": "string", "default": "tb.dut" }
+      }
+    },
+    "log_dialect": {
+      "type": "object",
+      "properties": {
+        "failure_log_path": { "type": "string" },
+        "dialect_profile_path": { "type": "string" },
+        "profile_id": { "type": "string" }
+      }
+    },
+    "waveform": {
+      "type": "object",
+      "required": ["vcd_path"],
+      "properties": {
+        "vcd_path": { "type": "string" },
+        "fsdb_path": { "type": "string" },
+        "golden_vcd_path": { "type": "string" }
+      }
+    },
+    "simulator": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "default": "iverilog",
+          "description": "Simulator adapter id: iverilog | vcs | xcelium | questa (Phase 10.3)."
+        },
+        "zero_delay_mode": { "type": "boolean", "default": true },
+        "tb_path": {
+          "type": "string",
+          "description": "Optional explicit testbench path for design Replay (overrides sibling heuristics)."
+        },
+        "expected_result_version": {
+          "type": "string",
+          "description": "Reference digest/version that Replay closed-loop must match (Phase 10.2)."
+        }
+      }
+    },
+    "resource_budgets": {
+      "type": "object",
+      "properties": {
+        "solver_timeout_ms": { "type": "integer", "default": 5000 },
+        "wall_timeout_ms": { "type": "integer" },
+        "peak_memory_mb": { "type": "number" },
+        "replay_timeout_s": { "type": "integer" },
+        "max_solutions": { "type": "integer", "default": 12 },
+        "window_radius": { "type": "integer", "default": 8 },
+        "enable_on_demand_slicing": { "type": "boolean", "default": true }
+      }
+    },
+    "coordinate_remapping": {
+      "type": "object",
+      "description": "Optional mapping from project-local signal/cell/chain/hierarchy names back to canonical reference coordinates.",
+      "properties": {
+        "signal_to_canonical": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "hier_prefix_to_canonical": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "chain_to_canonical": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    }
+  }
+}

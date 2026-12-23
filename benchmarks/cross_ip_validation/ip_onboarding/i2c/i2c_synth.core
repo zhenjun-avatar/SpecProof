@@ -1,0 +1,46 @@
+CAPI=2:
+# Real OpenTitan I2C RTL for SKY130 synth→scan→ATPG (plan§1 M3).
+name: "traceproof:opentitan:i2c_synth:0.1"
+description: "OpenTitan i2c for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:prim:ram_1p_pkg
+      - lowrisc:prim:ram_1p_adv
+      - lowrisc:prim:alert
+      - lowrisc:prim:fifo
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:adapter_reg_racl
+      - lowrisc:tlul:socket_1n
+      - lowrisc:tlul:trans_intg
+      - lowrisc:ip:i2c_pkg
+    files:
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_reg_pkg.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_reg_top.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_fifo_sync_sram_adapter.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_fifos.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_core.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_bus_monitor.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_controller_fsm.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c_target_fsm.sv
+      - ${OT_ROOT}/hw/ip/i2c/rtl/i2c.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: i2c

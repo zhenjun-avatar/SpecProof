@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://specproof.ai/schemas/atpg_scan_spec.schema.json",
+  "title": "SpecProof Canonical ATPG Scan Topology, Test Protocol & Compactor Spec",
+  "description": "Vendor-neutral Canonical Scan IR contract bridging Synopsys TetraMAX/DFTMAX (.spf/.stil), Siemens Tessent EDT (.tcd/.stil/.dofile), Cadence Modus (.scandef), and the SpecProof Deterministic ATPG SAT/MaxSAT Engine.",
+  "type": "object",
+  "required": ["schema_version", "module", "scan_chains"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "module": { "type": "string" },
+    "filelist": { "type": "string" },
+    "vendor_tool": {
+      "type": "string",
+      "enum": ["Synopsys_TMAX_DFTMAX", "Siemens_Tessent_EDT", "Cadence_Modus", "Generic_IEEE1450"]
+    },
+    "test_protocol": {
+      "type": "object",
+      "required": ["shift_clock", "scan_enable_signal"],
+      "properties": {
+        "shift_clock": { "type": "string" },
+        "capture_clock": { "type": "string" },
+        "scan_enable_signal": { "type": "string" },
+        "scan_enable_active_val": { "type": "integer", "enum": [0, 1], "default": 1 },
+        "test_mode_constraints": {
+          "type": "object",
+          "description": "Pin constraints required to hold during ATPG shift/capture (e.g. test_mode=1, async_rst_n=1).",
+          "additionalProperties": { "type": "integer", "enum": [0, 1] }
+        },
+        "edt_Configuration_cycles": {
+          "type": "integer",
+          "default": 0,
+          "description": "Leading cycles in load_unload consumed by Tessent EDT / DFTMAX channel mask configuration before scan cell shifting begins."
+        },
+        "edt_configuration_cycles": {
+          "type": "integer",
+          "default": 0
+        },
+        "capture_pulse_count": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Expected number of capture clock pulses per pattern."
+        },
+        "capture_clock_sequence": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Ordered sequence of capture clock domain pulses per pattern."
+        },
+        "signal_groups": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "test_procedure": {
+          "type": "object",
+          "description": "Protocol-expected dump schedule. Expected phase MUST come from this procedure, STIL, or ScanLength alignment, never from measured SE.",
+          "properties": {
+            "dump_kind": {
+              "type": "string",
+              "enum": ["full_scan", "shift_only", "load_then_capture"]
+            },
+            "capture_cycle_count": { "type": "integer", "minimum": 1, "default": 1 },
+            "phase_schedule": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["phase", "cycles"],
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": ["SHIFT_LOAD_UNLOAD", "CAPTURE_STROBE", "EDT_COMPRESSED_UNLOAD", "RESET_INIT"]
+                  },
+                  "cycles": { "type": "integer", "minimum": 0 }
+                }
+              }
+            },
+            "phase_by_cycle": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "enum": ["SHIFT_LOAD_UNLOAD", "CAPTURE_STROBE", "EDT_COMPRESSED_UNLOAD", "RESET_INIT"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "test_procedure": {
+      "type": "object",
+      "description": "Optional top-level alias for test_protocol.test_procedure."
+    },
+    "scan_chains": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["chain_id", "cells"],
+        "properties": {
+          "chain_id": { "type": "string" },
+          "scan_in_port": { "type": "string" },
+          "scan_out_port": { "type": "string" },
+          "is_internal_compressed_chain": { "type": "boolean", "default": false },
+          "cells": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["cell_index", "rtl_signal"],
+              "properties": {
+                "cell_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "0-based index ordered from ScanIn (0) toward ScanOut (N-1) or TDO shift order."
+                },
+                "cell_path": { "type": "string" },
+                "rtl_signal": { "type": "string" },
+                "reg_bit": { "type": "integer", "minimum": 0, "default": 0 },
+                "polarity": { "type": "string", "enum": ["+", "!"], "default": "+" },
+                "clock_domain": { "type": "string" },
+                "se_signal": { "type": "string" },
+                "async_reset_signal": { "type": "string" },
+                "async_reset_active_val": { "type": "integer", "enum": [0, 1], "default": 0 },
+                "d_expr_override": { "type": "string" },
+                "has_preceding_lockup_latch": { "type": "boolean", "default": false }
+              }
+            }
+          }
+        }
+      }
+    },
+    "compression_network": {
+      "type": "object",
+      "description": "Optional Synopsys DFTMAX XOR tree or Siemens Tessent EDT spatial/temporal compactor specification.",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "compactor_type": {
+          "type": "string",
+          "enum": ["XOR_SPACE_COMPACTOR", "TESSENT_EDT_MASKED_XOR", "OPMISR"]
+        },
+        "compressor_instance": { "type": "string" },
+        "external_channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ext_channel_id", "scan_out_signal", "internal_chain_taps"],
+            "properties": {
+              "ext_channel_id": { "type": "string" },
+              "scan_out_signal": { "type": "string" },
+              "internal_chain_taps": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "mask_enable_signals": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "clock_gating": {
+      "type": "object",
+      "description": "Optional integrated clock-gate declaration so a missing gated pulse is checked against the protocol shift clock.",
+      "properties": {
+        "gated_clock": { "type": "string" },
+        "ungated_clock": { "type": "string" },
+        "enable": { "type": "string" }
+      }
+    },
+    "known_x_sources": {
+      "type": "array",
+      "description": "Optional list of uninitialized memories, analog macros, or blackbox outputs eligible for X-origin attribution.",
+      "items": {
+        "type": "object",
+        "required": ["signal"],
+        "properties": {
+          "signal": { "type": "string" },
+          "category": {
+            "type": "string",
+            "enum": ["UNINIT_MEMORY", "ANALOG_MACRO", "CDC_METASTABLE", "FLOATING_BUS", "BLACKBOX_OUTPUT"]
+          },
+          "description": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0.0",
+  "module": "gpio_ctrl_top",
+  "vendor_tool": "Generic_IEEE1450",
+  "test_protocol": {
+    "shift_clock": "gpio_clk",
+    "capture_clock": "gpio_clk",
+    "scan_enable_signal": "gpio_scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {
+      "gpio_test_mode": 1
+    }
+  },
+  "scan_chains": [
+    {
+      "chain_id": "gpio_chain",
+      "scan_in_port": "gpio_scan_in",
+      "scan_out_port": "gpio_scan_out",
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/dir_q_reg",
+          "rtl_signal": "dir_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gpio_clk",
+          "se_signal": "gpio_scan_en",
+          "async_reset_signal": "gpio_rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/out_q_reg",
+          "rtl_signal": "out_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gpio_clk",
+          "se_signal": "gpio_scan_en",
+          "async_reset_signal": "gpio_cell_rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 2,
+          "cell_path": "u_top/ie_q_reg",
+          "rtl_signal": "ie_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gpio_clk",
+          "se_signal": "gpio_scan_en",
+          "async_reset_signal": "gpio_rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 3,
+          "cell_path": "u_top/irq_q_reg",
+          "rtl_signal": "irq_q",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "gpio_clk",
+          "se_signal": "gpio_scan_en",
+          "async_reset_signal": "gpio_rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": false
+  },
+  "known_x_sources": []
+}

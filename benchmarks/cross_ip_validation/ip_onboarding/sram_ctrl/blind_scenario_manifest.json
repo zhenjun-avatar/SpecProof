@@ -1,0 +1,143 @@
+{
+  "schema_version": "1.0.0",
+  "manifest_id": "sram_ctrl_blind_v1",
+  "target_id": "sram_ctrl",
+  "plan_ref": "docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md:blind_test",
+  "description": "Blind-test suite: fault sites vary (HEAD/MID/RANDOM/MULTI); dump is blind_scan_q_nets (never enlarged by injection site). counts_toward_s4=false — does not affect production S4 contracts.",
+  "scenarios": [
+    {
+      "id": "b0_clean",
+      "fault_class": "NONE",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b0/**/atpg_diagnosis*.json",
+      "target_rule": {"kind": "NONE"},
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["NO_FAILURE_DETECTED"],
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE", "LOCAL_CAUSE_PROVEN"]
+      }
+    },
+    {
+      "id": "b4_stuck_head",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b4h/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "HEAD",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b4_stuck_mid",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b4m/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "MID",
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b4_stuck_random",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b4r/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "RANDOM",
+        "seed": 42,
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b4_stuck_multi",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b4x/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELLS",
+        "select": ["HEAD", "MID", "TAIL"],
+        "fail_closed_if_unresolved": true
+      },
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED", "AMBIGUOUS"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b1_reset_during_shift",
+      "fault_class": "ASYNC_RESET_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b1/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "ASYNC_RESET",
+        "fail_closed_if_unresolved": true
+      },
+      "protocol": {"inject_at_shift_cycle": 20, "inject_width_cycles": 4},
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b2_scan_en_drop",
+      "fault_class": "SCAN_ENABLE_DROP_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b2/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "SCAN_ENABLE",
+        "fail_closed_if_unresolved": true
+      },
+      "protocol": {"inject_at_shift_cycle": 20, "inject_width_cycles": 2},
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "DIVERGENCE_LOCATED", "FAILURE_SET_EXPLAINED"],
+        "forbid_status": ["NO_FAILURE_DETECTED"]
+      }
+    },
+    {
+      "id": "b5_secondary_clock_hold",
+      "fault_class": "SECONDARY_CLOCK_HOLD_DURING_SHIFT",
+      "counts_toward_s4": false,
+      "diagnosis_glob": "diag_blind_b5/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "SECONDARY_CLOCK",
+        "fail_closed_if_unresolved": true,
+        "notes": "Clock-gating proxy when inventory has no CLOCK_ENABLE — hold non-shift CLOCK mid-shift"
+      },
+      "protocol": {"inject_at_shift_cycle": 20, "inject_width_cycles": 8},
+      "observability": {"dump": "blind_scan_q_nets", "blind": true},
+      "expected": {
+        "status_in": [
+          "LOCAL_CAUSE_PROVEN",
+          "COMPONENT_VIOLATION_PROVEN",
+          "BEHAVIOR_VIOLATION_PROVEN",
+          "DIVERGENCE_LOCATED",
+          "FAILURE_SET_EXPLAINED",
+          "NO_FAILURE_DETECTED",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "notes": "Secondary clock may not couple into scan chain — allow soft outcomes; still exercises fail-closed resolve + TB emit"
+      }
+    }
+  ]
+}

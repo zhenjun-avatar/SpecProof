@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0.0",
+  "module": "atpg_scan_diag_top",
+  "vendor_tool": "Synopsys_TMAX_DFTMAX",
+  "test_protocol": {
+    "shift_clock": "clk",
+    "capture_clock": "clk",
+    "scan_enable_signal": "scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {
+      "test_mode": 1
+    }
+  },
+  "scan_chains": [
+    {
+      "chain_id": "sc_main",
+      "scan_in_port": "scan_in_0",
+      "scan_out_port": "scan_out_0",
+      "is_internal_compressed_chain": false,
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/sc0_ff0_reg",
+          "rtl_signal": "sc0_ff0",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n"
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/sc0_ff1_reg",
+          "rtl_signal": "sc0_ff1",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n"
+        },
+        {
+          "cell_index": 2,
+          "cell_path": "u_top/sc0_ff2_reg",
+          "rtl_signal": "sc0_ff2",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "cell2_rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 3,
+          "cell_path": "u_top/sc0_ff3_reg",
+          "rtl_signal": "sc0_ff3",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n"
+        }
+      ]
+    },
+    {
+      "chain_id": "int_c0",
+      "scan_in_port": "edt_si_0",
+      "scan_out_port": "int_c0_ff1",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        { "cell_index": 0, "cell_path": "u_top/int_c0_ff0_reg", "rtl_signal": "int_c0_ff0" },
+        { "cell_index": 1, "cell_path": "u_top/int_c0_ff1_reg", "rtl_signal": "int_c0_ff1" }
+      ]
+    },
+    {
+      "chain_id": "int_c1",
+      "scan_in_port": "edt_si_1",
+      "scan_out_port": "int_c1_ff1",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        { "cell_index": 0, "cell_path": "u_top/int_c1_ff0_reg", "rtl_signal": "int_c1_ff0" },
+        { "cell_index": 1, "cell_path": "u_top/int_c1_ff1_reg", "rtl_signal": "int_c1_ff1" }
+      ]
+    },
+    {
+      "chain_id": "int_c2",
+      "scan_in_port": "edt_si_0",
+      "scan_out_port": "int_c2_ff1",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        { "cell_index": 0, "cell_path": "u_top/int_c2_ff0_reg", "rtl_signal": "int_c2_ff0" },
+        { "cell_index": 1, "cell_path": "u_top/int_c2_ff1_reg", "rtl_signal": "int_c2_ff1" }
+      ]
+    },
+    {
+      "chain_id": "int_c3",
+      "scan_in_port": "edt_si_1",
+      "scan_out_port": "int_c3_ff1",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        { "cell_index": 0, "cell_path": "u_top/int_c3_ff0_reg", "rtl_signal": "int_c3_ff0" },
+        { "cell_index": 1, "cell_path": "u_top/int_c3_ff1_reg", "rtl_signal": "int_c3_ff1" }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": false,
+    "compactor_type": "XOR_SPACE_COMPACTOR",
+    "external_channels": [
+      {
+        "ext_channel_id": "edt_so_ch0",
+        "scan_out_signal": "edt_so_ch0",
+        "internal_chain_taps": ["int_c0", "int_c2"]
+      },
+      {
+        "ext_channel_id": "edt_so_ch1",
+        "scan_out_signal": "edt_so_ch1",
+        "internal_chain_taps": ["int_c1", "int_c2", "int_c3"]
+      }
+    ]
+  },
+  "known_x_sources": [
+    {
+      "signal": "sram_uninit_rdata",
+      "category": "UNINIT_MEMORY",
+      "description": "Uninitialized single-port SRAM read data bus"
+    },
+    {
+      "signal": "analog_pll_lock_x",
+      "category": "ANALOG_MACRO",
+      "description": "Analog PLL lock indicator (isolated by analog_iso_en)"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+$date
+	Tue Dec 22 17:25:49 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_spi_gate $end
+$var wire 1 ! scan_out $end
+$var reg 1 " clk_spi $end
+$var reg 1 # clk_sys $end
+$var reg 1 $ rst_n $end
+$var reg 1 % scan_en $end
+$var reg 1 & scan_in $end
+$var reg 1 ' spi_clk_en $end
+$scope module dut $end
+$var wire 1 " clk_spi $end
+$var wire 1 # clk_sys $end
+$var wire 1 ( gclk $end
+$var wire 1 $ rst_n $end
+$var wire 1 % scan_en $end
+$var wire 1 & scan_in $end
+$var wire 1 ! scan_out $end
+$var wire 1 ' spi_clk_en $end
+$var reg 1 ) c0 $end
+$var reg 1 * c1 $end
+$var reg 1 + c2 $end
+$var reg 1 , c3 $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+0,
+0+
+0*
+0)
+0(
+1'
+1&
+1%
+0$
+0#
+0"
+0!
+$end
+#2000
+1$
+#5000
+1)
+1(
+1"
+1#
+#10000
+0(
+0"
+0#
+#15000
+1*
+1(
+1"
+1#
+#16000
+0(
+0&
+0'
+#20000
+0"
+0#
+#25000
+1"
+1#
+#26000
+1+
+0)
+1(
+1'
+#30000
+0(
+0"
+0#
+#35000
+1!
+1,
+0*
+1(
+1"
+1#
+#36000

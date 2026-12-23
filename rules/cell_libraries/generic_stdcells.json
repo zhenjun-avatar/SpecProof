@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_cell_lib_generic_v1",
+  "precedence_tier": "builtin",
+  "scan_cell_primitives": [
+    {
+      "family": "generic_muxed_d_sdff",
+      "module_regex": "^(?:SDFF|SDFRPQ|SCAN_FF|generic_sdff).*$",
+      "ports": {
+        "SI": ["SI", "TI", "scan_in", "sdi", "sin"],
+        "SE": ["SE", "TE", "scan_enable", "test_en", "sen"],
+        "D": ["D", "d_in", "func_d"],
+        "CK": ["CK", "CLK", "CP", "clk", "clock"],
+        "Q": ["Q", "SO", "q_out"],
+        "QN": ["QN", "SON", "q_bar"],
+        "RN": ["RN", "CDN", "RB", "rst_ni", "rst_n", "async_rst_n"],
+        "SN": ["SN", "SDN", "SB", "set_n"]
+      }
+    }
+  ],
+  "lockup_latch_primitives": [
+    {
+      "family": "generic_neg_lockup_latch",
+      "module_regex": "^(?:LOCKUP|TLATN|LATCHN).*$",
+      "active_level": 0,
+      "ports": {
+        "D": ["D", "I"],
+        "Q": ["Q", "Z"],
+        "CK": ["CK", "G", "GN", "CLK"]
+      }
+    }
+  ]
+}

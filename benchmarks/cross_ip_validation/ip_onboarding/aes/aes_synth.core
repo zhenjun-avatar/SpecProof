@@ -1,0 +1,81 @@
+CAPI=2:
+# Real OpenTitan AES RTL for SKY130 synth→scan→ATPG (plan§1 M3).
+name: "traceproof:opentitan:aes_synth:0.1"
+description: "OpenTitan aes for SKY130 synthesis and ATPG"
+
+filesets:
+  files_rtl:
+    depend:
+      - lowrisc:virtual_constants:top_pkg
+      - lowrisc:virtual_constants:top_racl_pkg
+      - lowrisc:prim:all
+      - lowrisc:prim:gf_mult
+      - lowrisc:prim:lc_sync
+      - lowrisc:prim:lfsr
+      - lowrisc:prim:onehot
+      - lowrisc:prim:sparse_fsm
+      - lowrisc:prim:trivium
+      - lowrisc:prim:util
+      - lowrisc:prim:blanker
+      - lowrisc:prim:alert
+      - lowrisc:prim:subreg
+      - lowrisc:prim:reg_we_check
+      - lowrisc:tlul:headers
+      - lowrisc:tlul:common
+      - lowrisc:tlul:adapter_reg
+      - lowrisc:tlul:adapter_reg_racl
+      - lowrisc:tlul:socket_1n
+      - lowrisc:tlul:trans_intg
+      - lowrisc:ip:lc_ctrl_pkg
+      - lowrisc:ip:edn_pkg
+      - lowrisc:ip:keymgr_dpe_pkg
+    files:
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_reg_pkg.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_pkg.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_reg_top.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctrl_reg_shadowed.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctrl_gcm_reg_shadowed.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_core.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctr.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctr_fsm.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctr_fsm_p.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ctr_fsm_n.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_control.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_control_fsm.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_control_fsm_p.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_control_fsm_n.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_reg_status.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sel_buf_chk.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_cipher_core.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_cipher_control.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_cipher_control_fsm.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_cipher_control_fsm_p.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_cipher_control_fsm_n.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sub_bytes.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_lut.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_canright_pkg.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_canright.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_canright_masked_noreuse.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_canright_masked.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_sbox_dom.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_shift_rows.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_mix_columns.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_mix_single_column.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_key_expand.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_prng_clearing.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_prng_masking.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes_ghash.sv
+      - ${OT_ROOT}/hw/ip/aes/rtl/aes.sv
+    file_type: systemVerilogSource
+
+parameters:
+  SYNTHESIS:
+    datatype: bool
+    paramtype: vlogdefine
+
+targets:
+  default:
+    filesets:
+      - files_rtl
+    toplevel: aes

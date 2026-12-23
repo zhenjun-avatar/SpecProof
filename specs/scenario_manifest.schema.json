@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "specproof://specs/scenario_manifest.schema.json",
+  "title": "SpecProof ATPG scenario manifest",
+  "type": "object",
+  "required": ["schema_version", "scenarios"],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": { "type": "string" },
+    "manifest_id": { "type": "string" },
+    "target_id": { "type": "string" },
+    "plan_ref": { "type": "string" },
+    "description": { "type": "string" },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "fault_class", "expected"],
+        "additionalProperties": true,
+        "properties": {
+          "id": { "type": "string" },
+          "fault_class": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "ASYNC_PRIMARY_X_AT_CAPTURE",
+              "SCAN_CELL_STUCK_AT",
+              "RESET_DURING_SHIFT",
+              "SCAN_ENABLE_DROP",
+              "INCOMPLETE_OBSERVABILITY",
+              "OTHER"
+            ]
+          },
+          "counts_toward_s4": { "type": "boolean", "default": true },
+          "sim_log_glob": { "type": "string" },
+          "diagnosis_glob": { "type": "string" },
+          "target_rule": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["NONE", "KNOWN_X_SOURCE", "CHAIN_CELL", "SCAN_ENABLE", "ASYNC_RESET"]
+              },
+              "select": { "type": "string" },
+              "fail_closed_if_unresolved": { "type": "boolean" },
+              "notes": { "type": "string" }
+            }
+          },
+          "protocol": { "type": "object" },
+          "observability": { "type": "object" },
+          "expected": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "status_in": { "type": "array", "items": { "type": "string" } },
+              "evidence_grade_in": { "type": "array", "items": { "type": "string" } },
+              "evidence_grade_level": { "type": "integer" },
+              "evidence_grade_level_min": { "type": "integer" },
+              "evidence_grade_level_max": { "type": "integer" },
+              "forbid_status": { "type": "array", "items": { "type": "string" } },
+              "mechanism_confidence_in": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

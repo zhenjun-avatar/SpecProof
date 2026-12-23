@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.1.0",
+  "policy_id": "cross_ip_four_success_v1_option_a",
+  "plan_ref": "docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md",
+  "description": "Declarative acceptance policy (S4 option A: each declared scenario's diagnosis grade matches expected). Handwritten matrix notes ignored.",
+  "success_types": {
+    "S1_TOOL_EXEC": {
+      "meaning": "Tool execution completed with a finished U0 scenario record (not merely process exit 0).",
+      "pass_when": ["u0_log_has_scenario_line"]
+    },
+    "S2_DATA_GEN": {
+      "meaning": "Required DFT / Spec / chain artifacts exist.",
+      "required_relative_paths": [
+        "dft/{ip}_scan_clean.v",
+        "dft/atpg_scan_spec.json",
+        "dft/{ip}_scan.scandef",
+        "dft/scan_chain.json"
+      ]
+    },
+    "S3_GATE_COMPARE": {
+      "meaning": "Gate-level U0 chain compare mismatches=0 with complete SCENARIO; Preflight must not be FAIL; missing Preflight fails unless target allowlisted.",
+      "pass_when": [
+        "u0_mismatches_eq_0",
+        "u0_log_has_scenario_line",
+        "preflight_not_fail"
+      ],
+      "preflight_missing": "fail",
+      "preflight_missing_allowlist_targets": ["uart"],
+      "pattern_source_divergent_blocks_s3": false
+    },
+    "S4_ROOT_CAUSE": {
+      "meaning": "Option A: every counts_toward_s4 scenario in scenario_manifest matches declared expected status/grade. Not a blanket L5 requirement.",
+      "mode": "scenario_expectation_match",
+      "diagnosis_glob": "diag*/**/atpg_diagnosis*.json",
+      "pass_when": ["all_declared_scenarios_match_expected_grade"]
+    }
+  },
+  "warnings": {
+    "PATTERN_SOURCE_DIVERGENT": {
+      "when": ["quaigh_patterns_present", "u0_tb_builtin_alternating"],
+      "detail": "Quaigh/ATPG patterns exist but U0 TB uses builtin alternating pattern — do not treat ATPG generation as gate-compare evidence."
+    },
+    "PREFLIGHT_FAIL": {
+      "when": ["preflight_status_fail"],
+      "detail": "Preflight Gate rejected Spec/TB/netlist contract; S3 cannot PASS."
+    },
+    "PREFLIGHT_MISSING": {
+      "when": ["preflight_report_missing"],
+      "detail": "No preflight_report.json — cannot silently treat as PASS for inventory-era IPs."
+    },
+    "SCENARIO_INCOMPLETE": {
+      "when": ["u0_log_exists_without_scenario"],
+      "detail": "U0 log exists but lacks SCENARIO finish line — outer script complete must not imply gate PASS."
+    },
+    "SCENARIO_MANIFEST_MISSING": {
+      "when": ["scenario_manifest_missing"],
+      "detail": "No scenario_manifest — S4 SKIPPED (full_bar blocked) until scenarios are declared."
+    }
+  },
+  "bars": {
+    "gate_bar_requires": ["S1_TOOL_EXEC", "S2_DATA_GEN", "S3_GATE_COMPARE"],
+    "full_bar_requires": ["S1_TOOL_EXEC", "S2_DATA_GEN", "S3_GATE_COMPARE", "S4_ROOT_CAUSE"]
+  },
+  "matrix_rows": {
+    "M2": {
+      "targets_row_id": "M2",
+      "targets": ["uart"],
+      "ip_progress_bar": "gate_bar",
+      "row_pass_bar": "full_bar",
+      "ignore_catalog_notes_for_status": true
+    },
+    "M3": {
+      "targets_row_id": "M3",
+      "ip_progress_bar": "gate_bar",
+      "row_pass_bar": "full_bar",
+      "ignore_catalog_notes_for_status": true
+    },
+    "M4": {
+      "targets_row_id": "M4",
+      "ip_progress_bar": "gate_bar",
+      "row_pass_bar": "full_bar",
+      "ignore_catalog_notes_for_status": true
+    }
+  },
+  "artifact_root_templates": {
+    "uart": "artifacts/case16_opentitan_uart_atpg_out",
+    "default": "artifacts/cross_ip_{ip}_out"
+  },
+  "scenario_manifest_templates": {
+    "uart": "benchmarks/case16_opentitan_uart_atpg/scenario_manifest.json",
+    "default": "benchmarks/cross_ip_validation/ip_onboarding/{ip}/scenario_manifest.json"
+  }
+}

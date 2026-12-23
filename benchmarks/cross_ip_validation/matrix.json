@@ -1,0 +1,145 @@
+{
+  "schema_version": "1.0.0",
+  "plan_ref": "docs/ATPG_PRODUCTION_NEXT_UPGRADE_PLAN.md:499-546",
+  "description": "Cross-IP / cross-project production validation matrix. Rows must not be marked PASS unless evidence_class requirements are met. M3/M4 status is derived from acceptance_policy.json (S1–S4); ip_catalog.note is human annotation only and MUST NOT drive PASS/FAIL.",
+  "acceptance_policy": "benchmarks/cross_ip_validation/acceptance_policy.json",
+  "rows": [
+    {
+      "id": "M0",
+      "name": "Micro capability proxies",
+      "section": "1-proxy",
+      "evidence_class": "synthetic_toy",
+      "counts_as_plan_section_1": false,
+      "targets": ["phase5_cases_17_24", "case13_15"],
+      "pass_criterion": "Capability admission without false DIAGNOSED_ROOT_CAUSE on missing evidence"
+    },
+    {
+      "id": "M1",
+      "name": "Declarative portability",
+      "section": "2-portability",
+      "evidence_class": "manifest_dialect",
+      "counts_as_plan_section_1": false,
+      "targets": ["phase2_isomorphic", "phase2_deletion", "phase2_foundry"],
+      "pass_criterion": "Same canonical coords across isomorphic transforms; fail-closed on critical deletion"
+    },
+    {
+      "id": "M2",
+      "name": "Real OpenTitan UART gate flow",
+      "section": "1-real-ip",
+      "evidence_class": "synth_scan_atpg_sim",
+      "counts_as_plan_section_1": true,
+      "targets": ["case16_opentitan_uart"],
+      "pass_criterion": "Same acceptance_policy as M3: UART gate_bar + S4 option A (declared scenario grades match). No script-local grade ruler."
+    },
+    {
+      "id": "M3",
+      "name": "Additional real OT IPs",
+      "section": "1-real-ip",
+      "evidence_class": "synth_scan_atpg_sim",
+      "counts_as_plan_section_1": true,
+      "targets": ["spi_host", "i2c", "aes", "sram_ctrl"],
+      "pass_criterion": "Each IP must complete FuseSoC→Yosys→OpenROAD DFT→Quaigh→Icarus→diagnose like Case 16"
+    },
+    {
+      "id": "M4",
+      "name": "Cross-project CPU style",
+      "section": "1-real-ip",
+      "evidence_class": "synth_scan_atpg_sim",
+      "counts_as_plan_section_1": true,
+      "targets": ["rv_core_ibex", "cv32e40p"],
+      "pass_criterion": "Gate-level scan flow on non-UART design style"
+    },
+    {
+      "id": "M5",
+      "name": "Commercial EDA semantic migration",
+      "section": "2-commercial",
+      "evidence_class": "vendor_export",
+      "counts_as_plan_section_1": false,
+      "targets": ["stil", "wgl", "scandef", "sdf", "fsdb", "tessent_flog", "dftmax_flog", "vcs_questa_xcelium"],
+      "pass_criterion": "Semantics match vendor intent (not parse-only); adapters via SimulatorAdapter"
+    },
+    {
+      "id": "M6",
+      "name": "Large-scale performance",
+      "section": "3-scale",
+      "evidence_class": "scale_fixture",
+      "counts_as_plan_section_1": false,
+      "targets": ["scan_10k", "scan_100k", "scan_1m", "gb_wave", "multi_chain_compress", "multi_pattern_joint"],
+      "pass_criterion": "Budgets fail-closed; on-demand slice ≈ full on retained COI; no proof relaxation on timeout"
+    },
+    {
+      "id": "M7",
+      "name": "Historical blind cases",
+      "section": "4-blind",
+      "evidence_class": "engineer_sealed",
+      "counts_as_plan_section_1": false,
+      "targets": ["blind_vault"],
+      "pass_criterion": "Diagnose with sealed answers; freeze report; unblind vs DFT/DV truth"
+    }
+  ],
+  "ip_catalog": [
+    {
+      "id": "uart",
+      "opentitan_ip": "uart",
+      "status": "complete_gate_flow",
+      "benchmark": "benchmarks/case16_opentitan_uart_atpg",
+      "artifacts": "artifacts/case16_opentitan_uart_atpg_out",
+      "approx_scan_cells": 1087,
+      "stress": ["async_rx_x", "scan_en", "reset_during_shift"]
+    },
+    {
+      "id": "spi_host",
+      "opentitan_ip": "spi_host",
+      "status": "evidence_driven",
+      "artifacts": "artifacts/cross_ip_spi_host_out",
+      "approx_scan_cells": 5439,
+      "stress": ["multi_clock", "clock_gating"],
+      "core_file": "hw/ip/spi_host/spi_host.core",
+      "note": "Human annotation only — see artifacts/cross_ip_validation_out/contracts/spi_host_success_types.json"
+    },
+    {
+      "id": "i2c",
+      "opentitan_ip": "i2c",
+      "status": "evidence_driven",
+      "artifacts": "artifacts/cross_ip_i2c_out",
+      "approx_scan_cells": 7094,
+      "stress": ["async_input", "complex_fsm"],
+      "core_file": "hw/ip/i2c/i2c.core",
+      "note": "Human annotation only — see contracts/i2c_success_types.json"
+    },
+    {
+      "id": "aes",
+      "opentitan_ip": "aes",
+      "status": "evidence_driven",
+      "artifacts": "artifacts/cross_ip_aes_out",
+      "approx_scan_cells": 7457,
+      "stress": ["deep_combo"],
+      "core_file": "hw/ip/aes/aes.core",
+      "note": "Human annotation only — Step2 measured U0 mismatches=0; EDN 4-cell unchained WARN remains. Status from contracts/aes_success_types.json"
+    },
+    {
+      "id": "sram_ctrl",
+      "opentitan_ip": "sram_ctrl",
+      "status": "evidence_driven",
+      "artifacts": "artifacts/cross_ip_sram_ctrl_out",
+      "approx_scan_cells": 40989,
+      "stress": ["memory_blackbox", "init"],
+      "core_file": "hw/ip/sram_ctrl/sram_ctrl.core",
+      "note": "Human annotation only — SRAM blackbox is Step4; status from contracts/sram_ctrl_success_types.json"
+    },
+    {
+      "id": "rv_core_ibex",
+      "opentitan_ip": "rv_core_ibex",
+      "status": "evidence_driven",
+      "stress": ["cross_project_style"],
+      "core_file": "hw/ip/rv_core_ibex"
+    },
+    {
+      "id": "cv32e40p",
+      "opentitan_ip": null,
+      "status": "evidence_driven",
+      "stress": ["cross_project_style"],
+      "note": "Human annotation only — not in OT tree; requires separate checkout"
+    }
+  ]
+}

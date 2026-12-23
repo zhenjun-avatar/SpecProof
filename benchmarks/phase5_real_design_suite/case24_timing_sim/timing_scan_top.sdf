@@ -1,0 +1,12 @@
+(DELAYFILE
+  (SDFVERSION "3.0")
+  (CELL
+    (CELLTYPE "timing_scan_top")
+    (INSTANCE u_top/t1_reg)
+    (TIMINGCHECK
+      (SETUP scan_in (posedge clk) (1.5:1.5:1.5))
+      (HOLD scan_in (posedge clk) (0.4:0.4:0.4))
+      (RECOVERY rst_n (posedge clk) (0.8:0.8:0.8))
+    )
+  )
+)

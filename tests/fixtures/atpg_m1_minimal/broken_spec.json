@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "module": "tiny_scan",
+  "vendor_tool": "synthetic",
+  "test_protocol": {
+    "shift_clock": "clk_x",
+    "capture_clock": "clk_x",
+    "scan_enable_signal": "scan_enable",
+    "scan_enable_active_val": 1
+  },
+  "scan_chains": [
+    {
+      "chain_id": "chain_0",
+      "scan_in_port": "si",
+      "scan_out_port": "so",
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "q0",
+          "rtl_signal": "q0",
+          "clock_domain": "clk_x",
+          "se_signal": "scan_enable",
+          "async_reset_signal": "rst_x",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ]
+}

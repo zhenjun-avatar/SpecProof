@@ -1,0 +1,15 @@
+{
+  "ruleset_id": "specproof_rules_v1",
+  "ruleset_version": "0.1.0",
+  "schema_version": "1.0.0",
+  "description": "Versioned rules fingerprint for diagnosis provenance (M4).",
+  "fingerprint_files": [
+    "runtime_policy.json",
+    "cell_semantics.json",
+    "fault_models.json",
+    "evidence_policy.json",
+    "timing_models.json",
+    "dft_atpg_rules_catalog.json",
+    "RULESET_MANIFEST.json"
+  ]
+}

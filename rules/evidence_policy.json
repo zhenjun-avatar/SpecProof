@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.1.0",
+  "catalog_id": "specproof_evidence_policy_v1",
+  "description": "Layer-6 unified proof policy (Phase 1). Solvers only submit evidence; Layer 6 alone decides evidence_status.",
+  "observation_provenance": ["OBSERVED", "DEDUCED", "POSSIBLE", "UNKNOWN", "ASSUMED"],
+  "possible_cannot_prove_root_cause": true,
+  "assumed_cannot_prove_root_cause": true,
+  "unknown_cannot_default_pass": true,
+  "timeout_cannot_default_pass": true,
+  "enumeration_truncation_blocks_proven": true,
+  "uniqueness_requires_fixed_cost_second_solution_unsat": true,
+  "candidate_count_cannot_decide_uniqueness": true,
+  "structural_clock_mixing_requires_timing_evidence": true,
+  "micro_cone_is_not_design_replay": true,
+  "verified_by_replay_requires_real_design_resimulation": true,
+  "solver_timeout_ms": 5000,
+  "uniqueness_scope": "declared_fault_model_and_cardinality",
+  "ambiguous_when_multiple_min_diagnoses": true,
+  "separated_stage_statuses": [
+    "divergence_status",
+    "component_localization_status",
+    "mechanism_proof_status",
+    "replay_verification_status"
+  ],
+  "evidence_levels": [
+    "NO_FAILURE_DETECTED",
+    "FAILURE_OBSERVED",
+    "DIVERGENCE_LOCATED",
+    "BEHAVIOR_VIOLATION_PROVEN",
+    "ROOT_CAUSE_CANDIDATE",
+    "ROOT_CAUSE_PROVEN",
+    "VERIFIED_BY_REPLAY",
+    "AMBIGUOUS",
+    "MODEL_INCONSISTENT",
+    "INSUFFICIENT_EVIDENCE",
+    "UNSUPPORTED_FEATURE",
+    "INCONCLUSIVE"
+  ],
+  "diagnosis_grades": [
+    "STRUCTURAL_RISK",
+    "CHAIN_LOCALIZED",
+    "CELL_LOCALIZED",
+    "CAUSAL_PROOF",
+    "NONE"
+  ],
+  "evidence_grades_phase11": [
+    "INPUT_INVALID",
+    "DIVERGENCE_LOCATED",
+    "COMPONENT_VIOLATION_PROVEN",
+    "LOCAL_CAUSE_PROVEN",
+    "FAILURE_SET_EXPLAINED",
+    "VERIFIED_BY_REPLAY"
+  ],
+  "evidence_grade_levels": {
+    "INPUT_INVALID": 0,
+    "DIVERGENCE_LOCATED": 1,
+    "COMPONENT_VIOLATION_PROVEN": 2,
+    "LOCAL_CAUSE_PROVEN": 3,
+    "FAILURE_SET_EXPLAINED": 4,
+    "VERIFIED_BY_REPLAY": 5
+  },
+  "evidence_dimensions_phase11": [
+    "root_cause_unique",
+    "mechanism_confidence",
+    "explanation_coverage",
+    "model_completeness",
+    "replay_effective",
+    "all_comparisons_passed"
+  ],
+  "diagnosed_root_cause_requires_evidence_grade_l5": true,
+  "missing_lockup_cannot_prove_root_cause": true,
+  "edt_unique_min_chain_cannot_prove_root_cause": true,
+  "structural_risk_cannot_prove_root_cause": true
+}

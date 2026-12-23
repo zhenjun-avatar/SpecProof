@@ -1,0 +1,3 @@
+# Dev/runtime pins for TraceProof (prefer: pip install -e ".[dev]")
+z3-solver>=4.12
+pytest>=7.0

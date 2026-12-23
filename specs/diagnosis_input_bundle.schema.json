@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://specproof.ai/schemas/diagnosis_input_bundle.schema.json",
+  "title": "SpecProof ATPG Diagnosis Input Bundle",
+  "description": "M1 unified input contract for customer-facing atpg-diagnose (paths + optional source hashes).",
+  "type": "object",
+  "required": ["bundle_id"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "bundle_id": { "type": "string", "minLength": 1 },
+    "rtl": { "type": "string", "description": "Path to netlist .v/.sv (relative to bundle file or absolute)" },
+    "filelist": { "type": "string", "description": "Alternative to rtl: -f filelist path" },
+    "vcd": { "type": "string", "description": "Path to simulation .vcd waveform" },
+    "fsdb": { "type": "string", "description": "Alternative or companion .fsdb waveform path" },
+    "scan_spec": { "type": "string" },
+    "stil": { "type": "string" },
+    "wgl": { "type": "string" },
+    "scandef": { "type": "string" },
+    "tcd": { "type": "string", "description": "Optional Tessent .tcd or TMAX tabular report_scan_cells file" },
+    "flog": { "type": "string" },
+    "sdf": { "type": "string" },
+    "liberty": { "type": "string" },
+    "dialect_profile": { "type": "string" },
+    "golden_vcd": { "type": "string" },
+    "tb": {
+      "type": "string",
+      "description": "Design harness TB for closed-loop --verify-replay (not micro-cone). If omitted, engine locates tb_<vcd_stem>.sv beside the fail VCD."
+    },
+    "tb_hierarchy_prefix": {
+      "type": "string",
+      "description": "Optional testbench DUT instance scope prefix (e.g. top_tb.u_soc.u_dut or /tb/dut)."
+    },
+    "cell_semantics_profile": { "type": "string" },
+    "cell_semantics_catalog_path": { "type": "string" },
+    "mode": {
+      "type": "string",
+      "enum": ["auto", "shift_broken", "capture_x", "edt_decompression"],
+      "default": "auto"
+    },
+    "verify_replay": { "type": "boolean", "default": false },
+    "source_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+      "description": "Optional sha256 digests keyed by field name (rtl_or_filelist, vcd_path, …)"
+    }
+  },
+  "allOf": [
+    {
+      "anyOf": [
+        { "required": ["rtl"] },
+        { "required": ["filelist"] }
+      ]
+    },
+    {
+      "anyOf": [
+        { "required": ["vcd"] },
+        { "required": ["fsdb"] }
+      ]
+    }
+  ]
+}

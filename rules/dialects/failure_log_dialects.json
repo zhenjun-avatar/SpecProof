@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_failure_log_dialects_v1",
+  "precedence_tier": "builtin",
+  "profiles": [
+    {
+      "profile_id": "synopsys_tmax_vcs_flog",
+      "vendor_family": "Synopsys_TMAX_DFTMAX",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "pattern\\s+(?P<pattern_id>[^\\s,:]+)\\s*[,:]?\\s*(?:chain|channel)\\s+(?P<channel>[^\\s,:]+)\\s*[,:]?\\s*(?:cycle|shift_cycle|bit)\\s+(?P<shift_cycle>-?\\d+)\\s*[,:]?\\s*exp(?:ected)?\\s*=?\\s*(?P<expected>[01LHXZ])\\s*[,:]?\\s*(?:got|sim|actual|obs)\\s*=?\\s*(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "siemens_tessent_flog",
+      "vendor_family": "Siemens_Tessent_EDT",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "(?:FAIL_PAT|PAT)\\s*=\\s*(?P<pattern_id>[^\\s|;,]+)\\s*[|;,]?\\s*(?:CH|CHAIN|OUT)\\s*=\\s*(?P<channel>[^\\s|;,]+)\\s*[|;,]?\\s*(?:SHIFT_CYCLE|CYCLE|BIT)\\s*=\\s*(?P<shift_cycle>-?\\d+)\\s*[|;,]?\\s*EXP\\s*=\\s*(?P<expected>[01LHXZ])\\s*[|;,]?\\s*(?:OBS|SIM|GOT)\\s*=\\s*(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "cadence_modus_xcelium_flog",
+      "vendor_family": "Cadence_Modus",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "\\*E,(?:SCNFAIL|MISCMP).*?pat(?:tern)?=(?P<pattern_id>[^\\s,]+).*?(?:chain|ch)=(?P<channel>[^\\s,]+).*?(?:bit|cycle)=(?P<shift_cycle>-?\\d+).*?exp=(?P<expected>[01LHXZ]).*?(?:act|sim|obs)=(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "custom_pipe_delimited_flog",
+      "vendor_family": "Generic_Custom",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "FAIL\\s*\\|\\s*P=(?P<pattern_id>[^\\s|]+)\\s*\\|\\s*(?:OUT|CH)=(?P<channel>[^\\s|]+)\\s*\\|\\s*(?:BIT|CYC)=(?P<shift_cycle>-?\\d+)\\s*\\|\\s*EXP=(?P<expected>[01LHXZ])\\s*\\|\\s*OBS=(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "synopsys_tmax_stil_tb_mismatch",
+      "vendor_family": "Synopsys_TMAX_DFTMAX",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "(?:ERROR|MISMATCH|FAIL)\\s*[:\\-]?\\s*(?:at\\s+time\\s+\\d+\\s*\\w*\\s*[,:]?\\s*)?(?:pat(?:tern)?|vec(?:tor)?)\\s*[=:#]?\\s*(?P<pattern_id>[^\\s,:;]+)\\s*[,:;]?\\s*(?:port|pin|so|scan_out|chain|channel)\\s*[=:]?\\s*\"?(?P<channel>[^\\s\",:;]+)\"?\\s*[,:;]?\\s*(?:shift|unload|cycle|bit|idx)\\s*[=:#]?\\s*(?P<shift_cycle>-?\\d+)\\s*[,:;]?\\s*(?:exp(?:ect(?:ed)?)?)\\s*[=:]?\\s*1'?b?(?P<expected>[01LHXZ])\\s*[,:;]?\\s*(?:got|sim(?:ulated)?|act(?:ual)?|obs(?:erved)?|meas(?:ured)?)\\s*[=:]?\\s*1'?b?(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "siemens_tessent_verilog_tb_flog",
+      "vendor_family": "Siemens_Tessent_EDT",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "PATTERN_SHIFT",
+      "cycle_index_base": 0,
+      "line_regex": "(?:FAILURE|ERROR|MISCOMPARE)\\s*[:\\-]?\\s*(?:pattern_set\\s+\\S+\\s+)?pat(?:tern)?\\s*[=:#]?\\s*(?P<pattern_id>[^\\s,:;|]+)\\s*[,;|]?\\s*(?:scan_out|output|channel|chain)\\s*[=:]?\\s*\"?(?P<channel>[^\\s\",:;|]+)\"?\\s*[,;|]?\\s*(?:shift_cycle|unload_cycle|cycle|cell|bit)\\s*[=:#]?\\s*(?P<shift_cycle>-?\\d+)\\s*[,;|]?\\s*exp(?:ected)?\\s*[=:]?\\s*(?P<expected>[01LHXZ])\\s*[,;|]?\\s*(?:sim(?:ulated)?|obs(?:erved)?|got|actual)\\s*[=:]?\\s*(?P<simulated>[01LHXZ])"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_domain_rules_v1",
+  "description": "Declarative hardware protocol signatures, structural AST handshake inference rules, COI datapath slicing rules, and Assume-Guarantee Scale Gate guards.",
+  "protocol_families": {
+    "AMBA_AXI_ACE": {
+      "description": "AMBA AXI4 / AXI4-Lite / ACE / AHB multi-channel handshake protocol",
+      "channel_prefixes": ["aw", "w", "b", "ar", "r", "ac", "cr", "cd"],
+      "handshake_pairs": [
+        {"valid_suffix": "valid", "ready_suffix": "ready"},
+        {"valid_suffix": "vld", "ready_suffix": "rdy"}
+      ],
+      "response_indicators": ["bvalid", "rvalid", "_b_", "_r_", "rsp", "resp"]
+    },
+    "TileLink_UL_UH": {
+      "description": "OpenTitan / RISC-V TileLink-UL / TileLink-UH protocol (flat or struct-flattened)",
+      "channel_prefixes": ["a", "b", "c", "d", "e", "tl_h", "tl_d"],
+      "handshake_pairs": [
+        {"valid_suffix": "a_valid", "ready_suffix": "a_ready"},
+        {"valid_suffix": "d_valid", "ready_suffix": "d_ready"},
+        {"valid_suffix": "valid", "ready_suffix": "ready"}
+      ],
+      "response_indicators": ["_d_", "d_valid", "rsp"]
+    },
+    "Generic_ValidReady": {
+      "description": "Universal streaming or command/response valid-ready handshake",
+      "handshake_pairs": [
+        {"valid_suffix": "valid", "ready_suffix": "ready"},
+        {"valid_suffix": "vld", "ready_suffix": "rdy"},
+        {"valid_suffix": "val", "ready_suffix": "rdy"}
+      ],
+      "response_indicators": ["rsp", "resp", "ret", "done", "cpl"]
+    },
+    "Credit_ReqGrant": {
+      "description": "Arbitration request-grant, DMA command-ack, or NoC credit-flow handshake",
+      "handshake_pairs": [
+        {"valid_suffix": "req", "ready_suffix": "gnt"},
+        {"valid_suffix": "req", "ready_suffix": "grant"},
+        {"valid_suffix": "req", "ready_suffix": "ack"},
+        {"valid_suffix": "req", "ready_suffix": "rdy"},
+        {"valid_suffix": "en", "ready_suffix": "credit_avail"}
+      ],
+      "response_indicators": ["rsp", "ack", "gnt", "grant", "tlb", "cpl"]
+    }
+  },
+  "structural_ast_inference": {
+    "enable_stall_pattern_mining": true,
+    "description": "Scans AST BinOp('&&') and Ternary conditions for (req_like && !ready_like) stall patterns to discover non-standard or cross-layer blocking channels.",
+    "excluded_control_signals": ["clk", "clk_i", "rst_n", "rst_ni", "stall_cnt", "any_ch_blocked"]
+  },
+  "datapath_slice_rules": {
+    "min_payload_width_bits": 8,
+    "payload_name_regex": "(?:data|hdr|payload|wdata|rdata|addr|mask|user|intg|beat|flit|tag_data)",
+    "preserve_if_in_control_fanin": false
+  },
+  "probe_ranking_rules": {
+    "max_probe_width_bits": 8,
+    "max_candidate_probes": 6,
+    "anchor_keyword_regex": "(?:depth|count|cnt|outstanding|hold_all|lock|state|fsm|pending|full|empty|credit|grant|gnt|active|avail|occ)",
+    "excluded_signals": ["stall_cnt", "clk", "rst_n", "rst_ni"]
+  },
+  "scale_gate_rules": {
+    "max_single_shot_coi_bits": 768,
+    "default_coi_max_hops": 6,
+    "lazy_ag_max_cone_hops": 4,
+    "require_primary_channel_scc_intersection": true,
+    "require_zero_blackbox_boundary_blame": true
+  }
+}

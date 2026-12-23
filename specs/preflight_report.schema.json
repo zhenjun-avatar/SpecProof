@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "specproof://specs/preflight_report.schema.json",
+  "title": "SpecProof Preflight Gate Report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "preflight_status",
+    "admission_statuses",
+    "checks",
+    "inventory_summary",
+    "elapsed_seconds",
+    "exit_code"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "preflight_status": {
+      "type": "string",
+      "enum": ["PREFLIGHT_PASS", "PREFLIGHT_FAIL", "PREFLIGHT_PARTIAL"]
+    },
+    "admission_statuses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "INPUT_VALIDATED",
+          "INPUT_INCONSISTENT",
+          "PROTOCOL_MISMATCH",
+          "REFERENCE_MISMATCH",
+          "UNSUPPORTED_SEMANTICS"
+        ]
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "check_id",
+          "category",
+          "status",
+          "admission_status",
+          "detail",
+          "blocking"
+        ],
+        "properties": {
+          "check_id": { "type": "string" },
+          "category": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["PASS", "FAIL", "WARN", "UNKNOWN", "SKIPPED"]
+          },
+          "admission_status": { "type": "string" },
+          "detail": { "type": "string" },
+          "groups": { "type": "array" },
+          "blocking": { "type": "boolean" }
+        }
+      }
+    },
+    "inventory_summary": { "type": "object" },
+    "elapsed_seconds": { "type": "number" },
+    "top_module": { "type": "string" },
+    "exit_code": { "type": "integer" },
+    "tool_error": { "type": ["string", "null"] }
+  },
+  "additionalProperties": true
+}

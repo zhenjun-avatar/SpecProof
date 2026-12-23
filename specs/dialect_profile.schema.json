@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://specproof.ai/schemas/dialect_profile.schema.json",
+  "title": "SpecProof Declarative Dialect Profile Schema",
+  "description": "Declarative contract for multi-vendor Failure Logs, Scan Cell Reports, and project-level overrides without modifying engine Python code.",
+  "type": "object",
+  "required": ["schema_version", "catalog_id", "precedence_tier", "profiles"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "catalog_id": { "type": "string" },
+    "precedence_tier": {
+      "type": "string",
+      "enum": ["builtin", "vendor", "foundry", "project", "runtime"]
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["profile_id", "record_type", "line_regex"],
+        "properties": {
+          "profile_id": { "type": "string" },
+          "vendor_family": { "type": "string" },
+          "record_type": {
+            "type": "string",
+            "enum": ["scan_mismatch", "tabular_scan_cell"]
+          },
+          "coordinate_type": {
+            "type": "string",
+            "enum": ["PATTERN_SHIFT", "TESTER_CYCLE", "SCAN_CELL_INDEX"],
+            "default": "PATTERN_SHIFT"
+          },
+          "cycle_index_base": {
+            "type": "integer",
+            "enum": [0, 1],
+            "default": 0
+          },
+          "line_regex": {
+            "type": "string",
+            "description": "Python named-group regex (`(?P<pattern_id>...)`, `(?P<channel>...)`, `(?P<shift_cycle>...)`, `(?P<expected>...)`, `(?P<simulated>...)`)."
+          }
+        }
+      }
+    }
+  }
+}

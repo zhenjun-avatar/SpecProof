@@ -1,0 +1,90 @@
+$date
+	Tue Dec 22 17:25:51 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module tb_edt_shift $end
+$var wire 1 ! edt_so_ch1 $end
+$var wire 1 " edt_so_ch0 $end
+$var reg 1 # clk $end
+$var reg 1 $ edt_si_0 $end
+$var reg 1 % edt_si_1 $end
+$var reg 1 & rst_n $end
+$var reg 1 ' scan_en $end
+$var reg 1 ( xmask_c2 $end
+$scope module dut $end
+$var wire 1 # clk $end
+$var wire 1 $ edt_si_0 $end
+$var wire 1 % edt_si_1 $end
+$var wire 1 " edt_so_ch0 $end
+$var wire 1 ! edt_so_ch1 $end
+$var wire 1 & rst_n $end
+$var wire 1 ' scan_en $end
+$var wire 1 ( xmask_c2 $end
+$var wire 1 ) c2b_obs $end
+$var reg 1 * c0a $end
+$var reg 1 + c0b $end
+$var reg 1 , c1a $end
+$var reg 1 - c1b $end
+$var reg 1 . c2a $end
+$var reg 1 / c2b $end
+$var reg 1 0 c3a $end
+$var reg 1 1 c3b $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$comment Show the parameter values. $end
+$dumpall
+$end
+#0
+$dumpvars
+01
+00
+0/
+0.
+0-
+0,
+0+
+0*
+0)
+0(
+1'
+0&
+1%
+1$
+0#
+0"
+0!
+$end
+#2000
+0'
+1&
+#5000
+1!
+1"
+1)
+1/
+1.
+1#
+#6000
+1'
+#10000
+0#
+#15000
+10
+1,
+1*
+1#
+#20000
+0#
+#25000
+0"
+11
+1-
+1+
+1#
+#26000

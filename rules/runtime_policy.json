@@ -1,0 +1,103 @@
+{
+  "policy_id": "specproof_runtime_v1",
+  "schema_version": "1.0.0",
+  "engine_semver": "0.1.0",
+  "description": "Externalized scale / streaming / COI heuristics for ATPG diagnosis (M1). Diagnosis semantics unchanged — only thresholds live here.",
+  "scale_tiers": [
+    {
+      "id": "1m",
+      "min_scan_cells": 800000,
+      "wall_timeout_ms": 1800000,
+      "peak_memory_mb": 8192,
+      "replay_timeout_s": 600,
+      "max_solutions": 6,
+      "window_radius": 32,
+      "enable_on_demand_slicing": true,
+      "max_coi_signals": 512,
+      "neighbor_radius": 2,
+      "sparse_stride_div": 1024,
+      "sparse_stride_min": 128,
+      "auto_center_from_flog": true,
+      "expand_fanin": true
+    },
+    {
+      "id": "100k",
+      "min_scan_cells": 80000,
+      "wall_timeout_ms": 900000,
+      "peak_memory_mb": 6144,
+      "replay_timeout_s": 300,
+      "max_solutions": 8,
+      "window_radius": 24,
+      "enable_on_demand_slicing": true,
+      "max_coi_signals": 768,
+      "neighbor_radius": 2,
+      "sparse_stride_div": 512,
+      "sparse_stride_min": 64,
+      "auto_center_from_flog": true,
+      "expand_fanin": true
+    },
+    {
+      "id": "10k",
+      "min_scan_cells": 8000,
+      "wall_timeout_ms": 600000,
+      "peak_memory_mb": 4096,
+      "replay_timeout_s": 180,
+      "max_solutions": 10,
+      "window_radius": 16,
+      "enable_on_demand_slicing": true,
+      "max_coi_signals": 1536,
+      "neighbor_radius": 3,
+      "sparse_stride_div": 256,
+      "sparse_stride_min": 16,
+      "auto_center_from_flog": true,
+      "expand_fanin": true
+    },
+    {
+      "id": "2k",
+      "min_scan_cells": 1500,
+      "wall_timeout_ms": 300000,
+      "peak_memory_mb": 2048,
+      "replay_timeout_s": null,
+      "max_solutions": 12,
+      "window_radius": 12,
+      "enable_on_demand_slicing": true,
+      "max_coi_signals": 2048,
+      "neighbor_radius": 4,
+      "sparse_stride_div": 128,
+      "sparse_stride_min": 4,
+      "auto_center_from_flog": false,
+      "expand_fanin": false
+    },
+    {
+      "id": "small",
+      "min_scan_cells": 0,
+      "wall_timeout_ms": null,
+      "peak_memory_mb": null,
+      "replay_timeout_s": null,
+      "max_solutions": 12,
+      "window_radius": 8,
+      "enable_on_demand_slicing": true,
+      "max_coi_signals": 4096,
+      "neighbor_radius": 8,
+      "sparse_stride_div": 1,
+      "sparse_stride_min": 1,
+      "auto_center_from_flog": false,
+      "expand_fanin": false
+    }
+  ],
+  "coi": {
+    "max_mapped_targets_for_neighborhood": 64,
+    "max_frontier_targets_for_neighborhood": 16,
+    "force_center_min_scan_cells": 8000,
+    "require_window_min_scan_cells": 8000,
+    "notes": "When flog maps > max_mapped cells (shift cascade), WaveIntake keeps the earliest Causal Frontier (max_frontier) with target_neighborhood COI — never drops to sparse_discovery. Stage-2 re-slices if broken/prev exist in VCD header but were COI-pruned."
+  },
+  "report": {
+    "stamp_ruleset_hash": true,
+    "stamp_ruleset_version": true,
+    "stamp_engine_version": true,
+    "stamp_input_hashes": true,
+    "stamp_reproduce_command": true,
+    "validate_required_fields": true
+  }
+}

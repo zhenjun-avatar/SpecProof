@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_timing_models_v1",
+  "description": "Zero-delay Boolean SAT may locate missing/extra clock events. Setup/hold/recovery proofs require SDF, STA, or simulator timing logs.",
+  "zero_delay_boolean_sat": {
+    "allowed_faults": ["MISSING_CLOCK_PULSE", "EXTRA_CLOCK_PULSE", "WRONG_CLOCK_EDGE", "CLOCK_GATING"],
+    "forbidden_proofs": ["SETUP_HOLD", "RECOVERY_REMOVAL", "CLOCK_SKEW"]
+  },
+  "sdf_required_faults": ["SETUP_HOLD", "RECOVERY_REMOVAL", "CLOCK_SKEW"],
+  "missing_sdf_status": "UNSUPPORTED_FEATURE"
+}

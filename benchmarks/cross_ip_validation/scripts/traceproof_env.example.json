@@ -1,0 +1,13 @@
+{
+  "TRACEPROOF_ROOT": "C:/path/to/TraceProof",
+  "OT_ROOT": "C:/path/to/opentitan",
+  "SKY130_PRIM": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/verilog/primitives.v",
+  "SKY130_V": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v",
+  "SKY130_LIB": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+  "TRACEPROOF_SKY130_PRIM": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/verilog/primitives.v",
+  "TRACEPROOF_SKY130_V": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v",
+  "TRACEPROOF_SKY130_LIB": "C:/path/to/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+  "YOSYS": "",
+  "OPENROAD": "",
+  "note": "Copy to traceproof_env.json and fill machine paths. Do not commit secrets or user-specific absolute paths to git if your policy forbids it. Linux/WSL gate 01-05 may still use xip_wsl_env.sh; declared 08-10 should use this JSON via scripts/run_xip_declared_flow.py."
+}

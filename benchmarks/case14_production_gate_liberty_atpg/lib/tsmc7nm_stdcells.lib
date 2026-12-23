@@ -1,0 +1,82 @@
+library (tsmc7nm_stdcells) {
+  technology (cmos);
+
+  cell (INV_X1) {
+    pin (A) { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "!A";
+    }
+  }
+
+  cell (AND2_X1) {
+    pin (A1) { direction : input; }
+    pin (A2) { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "A1 * A2";
+    }
+  }
+
+  cell (NAND2_X1) {
+    pin (A1) { direction : input; }
+    pin (A2) { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "!(A1 * A2)";
+    }
+  }
+
+  cell (OR2_X1) {
+    pin (A1) { direction : input; }
+    pin (A2) { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "A1 + A2";
+    }
+  }
+
+  cell (XOR2_X1) {
+    pin (A1) { direction : input; }
+    pin (A2) { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "A1 ^ A2";
+    }
+  }
+
+  cell (AOI21_X1) {
+    pin (A1) { direction : input; }
+    pin (A2) { direction : input; }
+    pin (B)  { direction : input; }
+    pin (Y) {
+      direction : output;
+      function : "!((A1 * A2) + B)";
+    }
+  }
+
+  cell (SDFFRPQ_X1) {
+    ff (IQ, IQN) {
+      next_state : "SE ? SI : D";
+      clocked_on : "CK";
+      clear : "!RN";
+    }
+    pin (CK) { direction : input; }
+    pin (D)  { direction : input; }
+    pin (SI) { direction : input; signal_type : "test_scan_in"; }
+    pin (SE) { direction : input; signal_type : "test_scan_enable"; }
+    pin (RN) { direction : input; }
+    pin (Q)  { direction : output; function : "IQ"; }
+    pin (QN) { direction : output; function : "IQN"; }
+  }
+
+  cell (LOCKUP_LATCHN_X1) {
+    latch (IQ, IQN) {
+      enable : "!CK";
+      data_in : "D";
+    }
+    pin (CK) { direction : input; }
+    pin (D)  { direction : input; }
+    pin (Q)  { direction : output; function : "IQ"; }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0.0",
+  "bundle_id": "atpg_m1_minimal",
+  "rtl": "rtl/tiny_scan.v",
+  "vcd": "sim/empty.vcd",
+  "mode": "auto",
+  "verify_replay": false
+}

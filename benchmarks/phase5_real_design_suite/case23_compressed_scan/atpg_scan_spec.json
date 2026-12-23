@@ -1,0 +1,161 @@
+{
+  "schema_version": "1.0.0",
+  "module": "compressed_scan_top",
+  "vendor_tool": "Generic_IEEE1450",
+  "test_protocol": {
+    "shift_clock": "clk",
+    "capture_clock": "clk",
+    "scan_enable_signal": "scan_en",
+    "scan_enable_active_val": 1,
+    "test_mode_constraints": {}
+  },
+  "scan_chains": [
+    {
+      "chain_id": "int_c0",
+      "scan_in_port": "edt_si_0",
+      "scan_out_port": "c0b",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/c0a_reg",
+          "rtl_signal": "c0a",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/c0b_reg",
+          "rtl_signal": "c0b",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    },
+    {
+      "chain_id": "int_c1",
+      "scan_in_port": "edt_si_1",
+      "scan_out_port": "c1b",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/c1a_reg",
+          "rtl_signal": "c1a",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/c1b_reg",
+          "rtl_signal": "c1b",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    },
+    {
+      "chain_id": "int_c2",
+      "scan_in_port": "edt_si_0",
+      "scan_out_port": "c2b",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/c2a_reg",
+          "rtl_signal": "c2a",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/c2b_reg",
+          "rtl_signal": "c2b",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    },
+    {
+      "chain_id": "int_c3",
+      "scan_in_port": "edt_si_1",
+      "scan_out_port": "c3b",
+      "is_internal_compressed_chain": true,
+      "cells": [
+        {
+          "cell_index": 0,
+          "cell_path": "u_top/c3a_reg",
+          "rtl_signal": "c3a",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        },
+        {
+          "cell_index": 1,
+          "cell_path": "u_top/c3b_reg",
+          "rtl_signal": "c3b",
+          "reg_bit": 0,
+          "polarity": "+",
+          "clock_domain": "clk",
+          "se_signal": "scan_en",
+          "async_reset_signal": "rst_n",
+          "async_reset_active_val": 0
+        }
+      ]
+    }
+  ],
+  "compression_network": {
+    "enabled": true,
+    "compactor_type": "XOR_SPACE_COMPACTOR",
+    "xmask_signals": {
+      "int_c2": "xmask_c2"
+    },
+    "external_channels": [
+      {
+        "ext_channel_id": "edt_so_ch0",
+        "scan_out_signal": "edt_so_ch0",
+        "internal_chain_taps": [
+          "int_c0",
+          "int_c2"
+        ]
+      },
+      {
+        "ext_channel_id": "edt_so_ch1",
+        "scan_out_signal": "edt_so_ch1",
+        "internal_chain_taps": [
+          "int_c1",
+          "int_c2",
+          "int_c3"
+        ]
+      }
+    ]
+  },
+  "known_x_sources": []
+}

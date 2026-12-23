@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "specproof://specs/acceptance_contract.schema.json",
+  "title": "SpecProof Four-Type Acceptance Contract Report",
+  "description": "Per-IP (or per-target) evidence for the four success types. Status must be derived from artifacts, never from handwritten matrix notes.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "target_id",
+    "artifact_root",
+    "success_types",
+    "bars",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "target_id": { "type": "string" },
+    "artifact_root": { "type": "string" },
+    "policy_id": { "type": "string" },
+    "success_types": {
+      "type": "object",
+      "required": [
+        "S1_TOOL_EXEC",
+        "S2_DATA_GEN",
+        "S3_GATE_COMPARE",
+        "S4_ROOT_CAUSE"
+      ],
+      "properties": {
+        "S1_TOOL_EXEC": { "$ref": "#/$defs/success_type" },
+        "S2_DATA_GEN": { "$ref": "#/$defs/success_type" },
+        "S3_GATE_COMPARE": { "$ref": "#/$defs/success_type" },
+        "S4_ROOT_CAUSE": { "$ref": "#/$defs/success_type" }
+      },
+      "additionalProperties": false
+    },
+    "bars": {
+      "type": "object",
+      "required": ["gate_bar", "full_bar"],
+      "properties": {
+        "gate_bar": {
+          "type": "boolean",
+          "description": "S1+S2+S3 all PASS (tool ran, data present, U0 mismatches=0 with complete scenario)."
+        },
+        "full_bar": {
+          "type": "boolean",
+          "description": "gate_bar and S4_ROOT_CAUSE PASS (L5 / DIAGNOSED_ROOT_CAUSE with required grade)."
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "evidence_summary": { "type": "object" }
+  },
+  "$defs": {
+    "success_type": {
+      "type": "object",
+      "required": ["status", "detail", "evidence"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["PASS", "FAIL", "UNKNOWN", "SKIPPED"]
+        },
+        "detail": { "type": "string" },
+        "evidence": { "type": "object" }
+      }
+    }
+  }
+}

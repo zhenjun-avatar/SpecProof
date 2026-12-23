@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0.0",
+  "manifest_id": "case16_uart_scenario_v1",
+  "target_id": "uart",
+  "plan_ref": "docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md:S4_option_A",
+  "description": "Declared ATPG sim-debug scenarios and expected Phase-11 evidence grades. S4 PASS iff every counts_toward_s4 scenario matches. No pin/instance name hardcoding — target_rule is structural/role-based for future flow 07–08.",
+  "scenarios": [
+    {
+      "id": "u0_clean",
+      "fault_class": "NONE",
+      "counts_toward_s4": true,
+      "sim_log_glob": "sim/u0_clean.log",
+      "diagnosis_glob": "diag_contract_u0/**/atpg_diagnosis*.json",
+      "target_rule": {"kind": "NONE"},
+      "observability": {"dump": "scan_ports_or_dut_l1"},
+      "expected": {
+        "status_in": ["NO_FAILURE_DETECTED"],
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE", "FAILURE_SET_EXPLAINED", "LOCAL_CAUSE_PROVEN"]
+      }
+    },
+    {
+      "id": "u3_rx_x_capture",
+      "fault_class": "ASYNC_PRIMARY_X_AT_CAPTURE",
+      "counts_toward_s4": true,
+      "sim_log_glob": "sim/u3_rx_x_capture.log",
+      "diagnosis_glob": "diag_contract_u3/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "KNOWN_X_SOURCE",
+        "fail_closed_if_unresolved": true,
+        "notes": "Resolve from Spec known_x_sources / Inventory; never name-table fallback"
+      },
+      "protocol": {
+        "capture_pulses": 3,
+        "phase": "CAPTURE"
+      },
+      "observability": {
+        "dump": "dut_l1_plus_scan_and_x_pin",
+        "required_for_grade": ["LOCAL_CAUSE_PROVEN"]
+      },
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN"],
+        "evidence_grade_in": ["LOCAL_CAUSE_PROVEN"],
+        "evidence_grade_level": 3,
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE"]
+      }
+    },
+    {
+      "id": "u4_stuck_at",
+      "fault_class": "SCAN_CELL_STUCK_AT",
+      "counts_toward_s4": true,
+      "sim_log_glob": "sim/u4_stuck_at.log",
+      "diagnosis_glob": "diag_contract_u4/**/atpg_diagnosis*.json",
+      "target_rule": {
+        "kind": "CHAIN_CELL",
+        "select": "TAIL",
+        "fail_closed_if_unresolved": true,
+        "notes": "Structural TAIL cell from Spec/chain (Case16 historically forced last-cell Q); mechanism may remain AMBIGUOUS"
+      },
+      "observability": {
+        "dump": "dut_l1_plus_forced_cell",
+        "required_for_grade": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN"]
+      },
+      "expected": {
+        "status_in": ["LOCAL_CAUSE_PROVEN", "COMPONENT_VIOLATION_PROVEN", "BEHAVIOR_VIOLATION_PROVEN"],
+        "evidence_grade_level_min": 2,
+        "evidence_grade_level_max": 3,
+        "forbid_status": ["DIAGNOSED_ROOT_CAUSE"]
+      }
+    }
+  ]
+}
