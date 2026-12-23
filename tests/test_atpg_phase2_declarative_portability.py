@@ -443,8 +443,18 @@ $enddefinitions $end
         using versioned `atpg_project_manifest.json` files without touching the solver kernel.
         """
         # 3A: UART / Case13 IP via versioned manifest
+        uart_vcd = ROOT_DIR / "artifacts" / "case13_atpg_suite_out" / "sim_13a_shift_broken.vcd"
+        if not uart_vcd.is_file():
+            self.skipTest("Case 13 shift-broken VCD is not present")
         uart_dir = OUT_DIR / "uart_manifest_proj"
         uart_dir.mkdir(parents=True, exist_ok=True)
+        # L4 promotion requires a declared sampling contract; the Case13 TB compares pre-edge.
+        uart_spec = json.loads(
+            (ROOT_DIR / "benchmarks" / "case13_atpg_scan_suite" / "atpg_scan_spec.json").read_text(encoding="utf-8")
+        )
+        uart_spec["test_procedure"] = {"strobe_edge_relation": "PRE_EDGE"}
+        uart_spec_path = uart_dir / "atpg_scan_spec.json"
+        uart_spec_path.write_text(json.dumps(uart_spec, indent=2), encoding="utf-8")
         uart_manifest_path = uart_dir / "uart_manifest.json"
         uart_manifest = {
             "schema_version": "2.0.0",
@@ -462,10 +472,10 @@ $enddefinitions $end
             },
             "chain_direction": "SI_TO_SO",
             "patterns": {
-                "scan_spec_json": str(ROOT_DIR / "benchmarks" / "case13_atpg_scan_suite" / "atpg_scan_spec.json"),
+                "scan_spec_json": str(uart_spec_path),
             },
             "waveform": {
-                "vcd_path": str(ROOT_DIR / "artifacts" / "case13_atpg_suite_out" / "sim_13a_shift_broken.vcd"),
+                "vcd_path": str(uart_vcd),
             },
         }
         uart_manifest_path.write_text(json.dumps(uart_manifest, indent=2), encoding="utf-8")
@@ -476,7 +486,10 @@ $enddefinitions $end
             mode="shift_broken",
         )
         self.assertEqual(rep_uart["status"], "FAILURE_SET_EXPLAINED")
-        self.assertEqual(rep_uart["evidence_status"], "ROOT_CAUSE_PROVEN")
+        # The 13A reset glitch falls between sampled edges, so cell2_rst_n=0 is POSSIBLE, not OBSERVED.
+        self.assertEqual(rep_uart["evidence_status"], "ROOT_CAUSE_CANDIDATE")
+        self.assertEqual(rep_uart["shift_broken_analysis"]["observation_provenance"], "POSSIBLE")
+        self.assertEqual(rep_uart["shift_broken_analysis"]["violated_net"], "cell2_rst_n")
         self.assertIn("project_manifest", rep_uart)
         self.assertTrue(all(p["exists"] for p in rep_uart["project_manifest"]["input_provenance"]))
 

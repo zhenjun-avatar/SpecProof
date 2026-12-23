@@ -157,13 +157,15 @@ class TestScaleCOI(unittest.TestCase):
             expand_fanin=False,
         )
         self.assertEqual(mode, "target_neighborhood")
-        # Neighborhood of radius 2 → ~5 Q nets, not 10k
+        # Radius-2 neighborhood (5 Q nets) plus HEAD/MID/TAIL landmarks (±1 each), not 10k
         q_signals = [s for s in coi if s.startswith("q") and s[1:].isdigit()]
-        self.assertLessEqual(len(q_signals), 8)
+        self.assertLessEqual(len(q_signals), 5 + 3 * 3)
+        self.assertIn("q0", coi)
+        self.assertIn("q9999", coi)
         self.assertIn("q5000", coi)
         self.assertIn("q4998", coi)
-        self.assertNotIn("q0", coi)
-        self.assertNotIn("q9999", coi)
+        self.assertNotIn("q2500", coi)
+        self.assertNotIn("q7500", coi)
 
     def test_sparse_discovery_caps(self) -> None:
         ir, _ = _fake_ir(50_000, targets=None)

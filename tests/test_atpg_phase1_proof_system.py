@@ -410,10 +410,12 @@ endmodule
         self.assertEqual(exit_code, 1)
         self.assertEqual(rep["proof_scope"]["uniqueness_query_status"], "SAT")
         self.assertEqual(rep["evidence_status"], "AMBIGUOUS")
-        self.assertEqual(rep["status"], "FAILURE_SET_EXPLAINED")
+        # An ambiguous mechanism is held at L3 even when coverage is complete.
+        self.assertEqual(rep["status"], "LOCAL_CAUSE_PROVEN")
         self.assertNotEqual(rep["status"], "DIAGNOSED_ROOT_CAUSE")
         dims = rep.get("evidence_dimensions") or {}
         self.assertEqual(dims.get("mechanism_confidence"), "AMBIGUOUS")
+        self.assertTrue(dims.get("failure_set_explained"))
 
     def test_04_single_alternative_explanation_ambiguity(self) -> None:
         """Having exactly ONE alternative explanation must still be AMBIGUOUS (fixes old `<= 1` bug)."""
@@ -525,10 +527,11 @@ endmodule
         self.assertEqual(len(comp), 2)
         self.assertEqual(rep["proof_scope"]["uniqueness_query_status"], "SAT")
         self.assertEqual(rep["evidence_status"], "AMBIGUOUS")
-        self.assertEqual(rep["status"], "FAILURE_SET_EXPLAINED")
+        self.assertEqual(rep["status"], "LOCAL_CAUSE_PROVEN")
         self.assertNotEqual(rep["status"], "DIAGNOSED_ROOT_CAUSE")
         dims = rep.get("evidence_dimensions") or {}
         self.assertEqual(dims.get("mechanism_confidence"), "AMBIGUOUS")
+        self.assertTrue(dims.get("failure_set_explained"))
 
     def test_05_truncated_enumeration_downgrades(self) -> None:
         """Truncating candidate display (`--max-solutions 1` / `--max-edt-candidates 1`) must NEVER fake uniqueness."""
