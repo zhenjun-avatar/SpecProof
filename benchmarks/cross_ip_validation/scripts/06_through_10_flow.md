@@ -1,6 +1,6 @@
 # Cross-IP flow steps 06–10 (declared; no pin hardcoding)
 
-Companion to `docs/ATPG_M3_M4_FLOW_GAP_ROOT_CAUSE.md` (S4 option A).
+Companion to `docs/ATPG_ONBOARDING_CHECKLIST.md` (S4 option A).
 
 | Step | Script | Status |
 | :--- | :--- | :--- |
