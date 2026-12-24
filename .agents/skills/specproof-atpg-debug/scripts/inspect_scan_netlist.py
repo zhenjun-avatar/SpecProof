@@ -22,8 +22,12 @@ from engine.atpg.scan_topology_extractor import ScanTopologyExtractor
 def main() -> int:
     p = argparse.ArgumentParser(description="Extract scan chain topology and EDT compactors from netlist")
     grp = p.add_mutually_exclusive_group(required=True)
-    grp.add_argument("-f", "--filelist", type=Path)
-    grp.add_argument("--rtl", type=Path)
+    grp.add_argument("-f", "--filelist", type=Path, help="Multi-file gate-netlist filelist (.f / .flist)")
+    grp.add_argument(
+        "--rtl",
+        type=Path,
+        help="Single gate-level netlist (.v / .vg / .sv). Historical flag name; use -f for a filelist",
+    )
     p.add_argument("--stil", type=Path, default=None)
     p.add_argument("--scandef", type=Path, default=None)
     p.add_argument("--tcd", type=Path, default=None)

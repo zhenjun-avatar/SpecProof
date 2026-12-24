@@ -223,11 +223,20 @@ def build_parser() -> argparse.ArgumentParser:
     # Subcommand 5: `atpg-diagnose` (Multi-Vendor ATPG Scan Simulation SAT/MaxSAT Debugger)
     atpg_p = subparsers.add_parser(
         "atpg-diagnose",
-        help="Diagnose ATPG Gate-Level / RTL Scan Simulation failures (Shift Broken, Capture Dual-Rail X/Mismatch, EDT/DFTMAX Compression)",
+        help="Diagnose ATPG scan simulation failures from a gate-level netlist or filelist (Shift Broken, Capture Dual-Rail X/Mismatch, EDT/DFTMAX Compression)",
     )
     atpg_group = atpg_p.add_mutually_exclusive_group(required=True)
-    atpg_group.add_argument("-f", "--filelist", type=Path, help="Path to -f filelist.f")
-    atpg_group.add_argument("--rtl", type=Path, help="Path to single .sv/.v netlist or RTL file")
+    atpg_group.add_argument(
+        "-f",
+        "--filelist",
+        type=Path,
+        help="Multi-file gate-netlist filelist (.f / .flist)",
+    )
+    atpg_group.add_argument(
+        "--rtl",
+        type=Path,
+        help="Single gate-level netlist (.v / .vg / .sv). Historical flag name; use -f for a filelist",
+    )
     atpg_group.add_argument(
         "--manifest",
         type=Path,

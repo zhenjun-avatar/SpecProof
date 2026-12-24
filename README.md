@@ -1,8 +1,10 @@
-# SpecProof
+# SpecProof: Automated Root-Cause Debug for ATPG Simulation Failures
 
-Neuro-symbolic ATPG scan simulation debug. SpecProof diagnoses scan shift failures, capture-X, and EDT compression failures from gate-level netlists, waveforms, and ATPG/simulator logs.
+Built on declarative Spec contracts and a deterministic formal engine, SpecProof checks simulation waveforms and fail logs against exact scan expectations—delivering verifiable, reliable root-cause debug.
 
-The core rule: **an LLM may propose, only the deterministic engine may prove.** An LLM (optional) maps unfamiliar dump files, failure-log dialects, and protocol pin names. Topology extraction, admission checks, SAT-based localization, replay, and evidence grading are deterministic and fail-closed.
+## End-to-end pipeline
+
+![End-to-end pipeline](assets/end-to-end-pipeline.png)
 
 ## Evidence grades
 
@@ -29,32 +31,22 @@ Simulation-based replay (L5) additionally needs `iverilog` (or your own simulato
 
 ## Quick start
 
-Run the bundled minimal example:
+Talk to a coding agent. The agent follows the Skill and runs the diagnosis.
 
-```bash
-specproof atpg-diagnose --bundle tests/fixtures/atpg_m1_minimal/bundle.json -o out --tag minimal
-```
+1. Install SpecProof and open the workspace in an agent that can load Agent Skills, such as Cursor or Claude Code. The agent session must run on the Linux host where SpecProof is available.
+2. Make the Skill visible to that agent. This repository ships it in `.agents/skills/specproof-atpg-debug/`. In a customer workspace, install it with `specproof-install-agent-skill`.
+3. Make the inputs readable to the agent. The gate netlist or filelist, waveform, failure log, STIL, and Liberty may sit in different directories. Keep Liberty out of the netlist filelist.
+4. Ask in plain language, for example:
 
-A bundle is a small JSON file pointing at the netlist, waveform, and optional STIL / ScanDEF / TCD / failure log / Liberty inputs (schema: `specs/diagnosis_input_bundle.schema.json`). The same inputs can be passed as flags:
+> The netlist is in `/proj/netlist/`, the waveform is `/proj/waves/fail.vcd`, the failure log is `/proj/logs/fail.flog`, the STIL is `/proj/atpg/patterns.spf`, and Liberty is `/proj/lib/foundry.lib`. Write outputs to `/path/to/work`. Do not modify these input directories. Diagnose with the specproof-atpg-debug skill.
 
-```bash
-specproof atpg-diagnose --rtl netlist.v --vcd fail.vcd --scan-spec atpg_scan_spec.json \
-  --stil patterns.spf --flog fail.flog -o out
-```
+5. The agent discovers the files, checks the failure-log dialect, extracts scan topology, runs the admission gate, and diagnoses. You review the report and answer any recapture questions.
 
-Each run writes `atpg_diagnosis_<tag>.json` and `.md` with the evidence grade, failure coordinates, root-cause summary, recapture suggestions, and provenance (engine version, ruleset hash, input hashes, reproduce command).
+Read `evidence_grade` in the report. Only **L5** (`VERIFIED_BY_REPLAY`) is a proven root cause. Lower grades are localization or a request to recapture, not a closed diagnosis.
 
-## Headless runner with your own LLM
+## Debug example
 
-`agent-run` classifies a raw customer dump, verifies the failure-log dialect and admission gate, writes a bundle, and runs the diagnosis. LLM calls are limited to bounded JSON slots (file roles, dialect profile, protocol pin names); netlist, Liberty, and waveform bodies stay on disk. Every call is logged to `audit/llm_audit.jsonl`.
-
-```bash
-export SPECPROOF_LLM_BASE_URL=http://llm-gateway.internal:8000   # any OpenAI-compatible endpoint
-export SPECPROOF_LLM_MODEL=<model-name>
-specproof agent-run --dump-dir /path/to/dump -o work --tag run1
-```
-
-Use `--no-llm` to run the deterministic path only, or `--intake-only` to stop after writing the bundle.
+![Capture-X diagnosis with netlist localization and waveform windows](assets/diagnosis-waveform.png)
 
 ## Agent Skills
 
