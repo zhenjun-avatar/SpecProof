@@ -58,7 +58,7 @@ Use `--no-llm` to run the deterministic path only, or `--intake-only` to stop af
 
 ## Agent Skills
 
-`.cursor/skills/` contains Agent Skills for Cursor / Claude Code:
+Canonical Agent Skills live in `.agents/skills/`. The same files are copied to `.cursor/skills/` (Cursor) and `.claude/skills/` (Claude Code). Edit the canonical copy and keep the three trees identical.
 
 | Skill | Use |
 |---|---|

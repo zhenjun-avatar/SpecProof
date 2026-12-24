@@ -2,7 +2,7 @@
 """
 Case 20 — Production Scan Debug Pack runner (Skill-aligned).
 
-Steps (traceproof-atpg-debug):
+Steps (specproof-atpg-debug):
   0/2) validate_atpg_specs on sram_ctrl netlist + Spec + sample flog
   3)   ATPGController diagnose for each scenario in scenario_manifest.json
   4)   Phase 11 grade vs declared expected (S4 option A for counts_toward_s4)
@@ -26,8 +26,8 @@ CASE = ROOT / "benchmarks" / "case20_production_scan_debug"
 MANIFEST = CASE / "scenario_manifest.json"
 DEFAULT_DUT = ROOT / "artifacts" / "cross_ip_sram_ctrl_out"
 OUT_DEFAULT = ROOT / "artifacts" / "case20_production_scan_debug_out"
-SKILL_VALIDATE = ROOT / ".cursor" / "skills" / "traceproof-atpg-debug" / "scripts" / "validate_atpg_specs.py"
-SKILL_SAMPLE = ROOT / ".cursor" / "skills" / "traceproof-atpg-debug" / "scripts" / "sample_unknown_dialect.py"
+SKILL_VALIDATE = ROOT / ".agents" / "skills" / "specproof-atpg-debug" / "scripts" / "validate_atpg_specs.py"
+SKILL_SAMPLE = ROOT / ".agents" / "skills" / "specproof-atpg-debug" / "scripts" / "sample_unknown_dialect.py"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -267,7 +267,7 @@ def run_case20(
         "synthetic": False,
         "dut": "sram_ctrl",
         "dut_artifact_root": str(dut_root).replace("\\", "/"),
-        "skill": "traceproof-atpg-debug",
+        "skill": "specproof-atpg-debug",
         "validate": validate,
         "dialect_sample": dialect,
         "liberty": str(liberty).replace("\\", "/") if liberty else None,

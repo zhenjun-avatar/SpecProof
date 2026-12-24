@@ -7,9 +7,26 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VALIDATE = ROOT / ".cursor" / "skills" / "specproof-atpg-debug" / "scripts" / "validate_atpg_specs.py"
-SAMPLE = ROOT / ".cursor" / "skills" / "specproof-atpg-debug" / "scripts" / "sample_unknown_dialect.py"
+SKILL_ROOT = ROOT / ".agents" / "skills"
+DEBUG_SKILL = SKILL_ROOT / "specproof-atpg-debug"
+ONBOARD_SKILL = SKILL_ROOT / "traceproof-atpg-onboard"
+VALIDATE = DEBUG_SKILL / "scripts" / "validate_atpg_specs.py"
+SAMPLE = DEBUG_SKILL / "scripts" / "sample_unknown_dialect.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "atpg_m1_minimal"
+MIRROR_ROOTS = (
+    ROOT / ".cursor" / "skills",
+    ROOT / ".claude" / "skills",
+)
+SKILL_NAMES = ("specproof-atpg-debug", "traceproof-atpg-onboard")
+
+
+def _skill_files(skill_dir: Path) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    for path in sorted(skill_dir.rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts:
+            continue
+        files[path.relative_to(skill_dir).as_posix()] = path.read_bytes()
+    return files
 
 
 class TestM1SkillSmoke(unittest.TestCase):
@@ -47,8 +64,8 @@ class TestM1SkillSmoke(unittest.TestCase):
         self.assertIn("--bundle", proc.stdout)
 
     def test_debug_and_onboard_skills_exist(self) -> None:
-        debug = ROOT / ".cursor" / "skills" / "specproof-atpg-debug" / "SKILL.md"
-        onboard = ROOT / ".cursor" / "skills" / "traceproof-atpg-onboard" / "SKILL.md"
+        debug = DEBUG_SKILL / "SKILL.md"
+        onboard = ONBOARD_SKILL / "SKILL.md"
         self.assertTrue(debug.exists())
         self.assertTrue(onboard.exists())
         dbg = debug.read_text(encoding="utf-8")
@@ -61,12 +78,18 @@ class TestM1SkillSmoke(unittest.TestCase):
         self.assertIn("specproof-sample-dialect", dbg)
         self.assertIn("specproof-install-agent-skill --check", dbg)
         self.assertIn("scripts/*.py", dbg)
-        self.assertTrue(
-            (ROOT / ".cursor" / "skills" / "specproof-atpg-debug" / "VERSION").is_file()
-        )
+        self.assertTrue((DEBUG_SKILL / "VERSION").is_file())
         onb = onboard.read_text(encoding="utf-8")
         self.assertIn("run_xip_declared_flow", onb)
         self.assertIn("qualification/", onb)
+
+    def test_skill_mirrors_match_canonical_tree(self) -> None:
+        for name in SKILL_NAMES:
+            canonical = _skill_files(SKILL_ROOT / name)
+            self.assertTrue(canonical, name)
+            for mirror_root in MIRROR_ROOTS:
+                mirrored = _skill_files(mirror_root / name)
+                self.assertEqual(mirrored, canonical, f"{mirror_root / name} drifted from .agents/skills/{name}")
 
     def test_fixture_bundle_loads(self) -> None:
         from engine.atpg.io.diagnosis_bundle import load_diagnosis_bundle

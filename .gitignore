@@ -32,7 +32,9 @@ mvp/
 run_mvp.py
 Dockerfile
 third_party/
+.agents/skills/traceproof-diagnose/
 .cursor/skills/traceproof-diagnose/
+.claude/skills/traceproof-diagnose/
 benchmarks/case1_*/
 benchmarks/case2_*/
 benchmarks/case3_*/

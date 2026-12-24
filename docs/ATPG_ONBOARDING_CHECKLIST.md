@@ -145,5 +145,5 @@ Keep: `01–05` bash scripts as **EDA prerequisites**, documented as "requires L
 - [ ] `regression_gate.py` fully green
 - [ ] IP README points to this checklist and the artifact paths
 
-Internal onboarding Skill: `.cursor/skills/traceproof-atpg-onboard/SKILL.md`.
-Customer dump diagnosis Skill: `.cursor/skills/specproof-atpg-debug/SKILL.md`.
+Internal onboarding Skill: `.agents/skills/traceproof-atpg-onboard/SKILL.md`.
+Customer dump diagnosis Skill: `.agents/skills/specproof-atpg-debug/SKILL.md`.

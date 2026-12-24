@@ -38,7 +38,7 @@ from frontend_passes.canonical_atpg_ir import CanonicalScanCell, PHASE6_ADMISSIO
 
 
 def _load_validate_spec_module():
-    script_path = ROOT / ".cursor" / "skills" / "specproof-atpg-debug" / "scripts" / "validate_atpg_specs.py"
+    script_path = ROOT / ".agents" / "skills" / "specproof-atpg-debug" / "scripts" / "validate_atpg_specs.py"
     spec = importlib.util.spec_from_file_location("validate_atpg_specs_mod", script_path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)

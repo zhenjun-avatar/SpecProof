@@ -3,7 +3,7 @@
   "manifest_id": "case20_production_sram_ctrl_v1",
   "target_id": "sram_ctrl",
   "case_id": "case20_production_scan_debug",
-  "plan_ref": "docs/ATPG_ONBOARDING_CHECKLIST.md + .cursor/skills/traceproof-atpg-debug/SKILL.md",
+  "plan_ref": "docs/ATPG_ONBOARDING_CHECKLIST.md + .agents/skills/specproof-atpg-debug/SKILL.md",
   "description": "Production-like multi-class scan debug pack on real OpenTitan sram_ctrl gate DFT artifacts. Mixes S4 option-A contract scenarios with SE-drop / async-reset / multi-cell / secondary-clock faults. Uses existing declared_* VCDs (no pin hardcoding). Blind-class faults remain counts_toward_s4=false.",
   "dut_artifact_root": "artifacts/cross_ip_sram_ctrl_out",
   "scenarios": [

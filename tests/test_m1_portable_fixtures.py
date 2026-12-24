@@ -14,7 +14,7 @@ FIXTURE = ROOT / "tests" / "fixtures" / "atpg_m1_minimal"
 def _load_validate_mod():
     script = (
         ROOT
-        / ".cursor"
+        / ".agents"
         / "skills"
         / "specproof-atpg-debug"
         / "scripts"
