@@ -58,7 +58,7 @@ Use `--no-llm` to run the deterministic path only, or `--intake-only` to stop af
 
 ## Agent Skills
 
-Canonical Agent Skills live in `.agents/skills/`. The same files are copied to `.cursor/skills/` (Cursor) and `.claude/skills/` (Claude Code). Edit the canonical copy and keep the three trees identical.
+Agent Skills live in `.agents/skills/`. Cursor loads that directory directly. Customer workspaces install the Skill with `specproof-install-agent-skill`, which writes the directories required by the Agent in use.
 
 | Skill | Use |
 |---|---|

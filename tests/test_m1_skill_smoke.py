@@ -13,20 +13,6 @@ ONBOARD_SKILL = SKILL_ROOT / "traceproof-atpg-onboard"
 VALIDATE = DEBUG_SKILL / "scripts" / "validate_atpg_specs.py"
 SAMPLE = DEBUG_SKILL / "scripts" / "sample_unknown_dialect.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "atpg_m1_minimal"
-MIRROR_ROOTS = (
-    ROOT / ".cursor" / "skills",
-    ROOT / ".claude" / "skills",
-)
-SKILL_NAMES = ("specproof-atpg-debug", "traceproof-atpg-onboard")
-
-
-def _skill_files(skill_dir: Path) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    for path in sorted(skill_dir.rglob("*")):
-        if not path.is_file() or "__pycache__" in path.parts:
-            continue
-        files[path.relative_to(skill_dir).as_posix()] = path.read_bytes()
-    return files
 
 
 class TestM1SkillSmoke(unittest.TestCase):
@@ -82,14 +68,6 @@ class TestM1SkillSmoke(unittest.TestCase):
         onb = onboard.read_text(encoding="utf-8")
         self.assertIn("run_xip_declared_flow", onb)
         self.assertIn("qualification/", onb)
-
-    def test_skill_mirrors_match_canonical_tree(self) -> None:
-        for name in SKILL_NAMES:
-            canonical = _skill_files(SKILL_ROOT / name)
-            self.assertTrue(canonical, name)
-            for mirror_root in MIRROR_ROOTS:
-                mirrored = _skill_files(mirror_root / name)
-                self.assertEqual(mirrored, canonical, f"{mirror_root / name} drifted from .agents/skills/{name}")
 
     def test_fixture_bundle_loads(self) -> None:
         from engine.atpg.io.diagnosis_bundle import load_diagnosis_bundle
