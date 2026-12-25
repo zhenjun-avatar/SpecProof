@@ -140,6 +140,13 @@
           "enum": ["XOR_SPACE_COMPACTOR", "TESSENT_EDT_MASKED_XOR", "OPMISR"]
         },
         "compressor_instance": { "type": "string" },
+        "head_pipeline_stages": { "type": "integer", "minimum": 0, "default": 0 },
+        "tail_pipeline_stages": { "type": "integer", "minimum": 0, "default": 0 },
+        "decompressor_type": {
+          "type": "string",
+          "enum": ["RING_GENERATOR", "LFSR_PHASE_SHIFTER", "BROADCAST", "NONE"],
+          "default": "NONE"
+        },
         "external_channels": {
           "type": "array",
           "items": {
@@ -168,6 +175,87 @@
         "gated_clock": { "type": "string" },
         "ungated_clock": { "type": "string" },
         "enable": { "type": "string" }
+      }
+    },
+    "clock_controllers": {
+      "type": "array",
+      "description": "Optional On-Chip Clock Controller (OCC / OPCG) descriptors mapping clock domains to internal OCC output clocks and condition bits.",
+      "items": {
+        "type": "object",
+        "required": ["occ_id", "clock_out_net"],
+        "properties": {
+          "occ_id": { "type": "string" },
+          "clock_domain": { "type": "string" },
+          "occ_instance": { "type": "string" },
+          "profile_id": { "type": "string" },
+          "fast_clock_net": { "type": "string" },
+          "slow_clock_net": { "type": "string" },
+          "scan_enable_net": { "type": "string" },
+          "clock_out_net": { "type": "string" },
+          "expected_capture_pulses": { "type": "integer", "minimum": 0, "default": 1 },
+          "condition_signals": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "fabric_network": {
+      "type": "object",
+      "description": "Optional Streaming Scan Network (SSN), IEEE 1500 Core Wrapper, or IEEE 1687 IJTAG transport fabric specification.",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "fabric_type": {
+          "type": "string",
+          "enum": ["SSN_PACKET_FABRIC", "IEEE_1500_WRAPPER", "IEEE_1687_IJTAG", "NONE"],
+          "default": "NONE"
+        },
+        "bus_clock": { "type": "string" },
+        "bus_width": { "type": "integer", "minimum": 1, "default": 1 },
+        "ssh_nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ssh_id"],
+            "properties": {
+              "ssh_id": { "type": "string" },
+              "core_instance": { "type": "string" },
+              "ssh_instance": { "type": "string" },
+              "slot_offset": { "type": "integer", "minimum": 0, "default": 0 },
+              "slot_stride": { "type": "integer", "minimum": 1, "default": 1 },
+              "packet_rotation_cycles": { "type": "integer", "minimum": 0, "default": 0 },
+              "virtual_scan_enable": { "type": "string" },
+              "virtual_shift_clock": { "type": "string" },
+              "packet_valid_signal": { "type": "string" },
+              "channel_map": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dft_transform_stack": {
+      "type": "array",
+      "description": "Composable outer-to-inner DFT boundary transform operators (e.g., SSN_PACKET_DEMUX -> PIPELINE_SHIFT -> SPATIAL_COMPACTOR -> OCC_CLOCK_BURST).",
+      "items": {
+        "type": "object",
+        "required": ["transform_id", "kind"],
+        "properties": {
+          "transform_id": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SSN_PACKET_DEMUX",
+              "IEEE_1500_WRAPPER",
+              "PIPELINE_SHIFT",
+              "SPATIAL_COMPACTOR",
+              "OCC_CLOCK_BURST"
+            ]
+          },
+          "params": { "type": "object" }
+        }
       }
     },
     "known_x_sources": {

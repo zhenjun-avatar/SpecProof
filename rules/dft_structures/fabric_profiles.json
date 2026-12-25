@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_dft_fabric_profiles_v1",
+  "precedence_tier": "builtin",
+  "fabric_profiles": {
+    "SIEMENS_SSN_STREAMING_SCAN_HOST": {
+      "vendor": "Siemens_Tessent_EDT",
+      "fabric_type": "SSN_PACKET_FABRIC",
+      "module_regex": "^(?:tessent_ssn_ssh|ssn_host|.*_ssh_inst.*)$",
+      "bus_in_pins": ["ssn_bus_in", "bus_in", "ssn_data_in"],
+      "bus_out_pins": ["ssn_bus_out", "bus_out", "ssn_data_out"],
+      "bus_clock_pins": ["ssn_clk", "bus_clk"],
+      "core_virtual_si_pins": ["to_scan_in", "core_si", "edt_channels_in"],
+      "core_virtual_so_pins": ["from_scan_out", "core_so", "edt_channels_out"],
+      "core_virtual_se_pins": ["to_scan_en", "core_se", "scan_en_out"],
+      "core_virtual_clk_pins": ["to_scan_clk", "core_scan_clk", "scan_clk_out"],
+      "supports_slot_rotation": true,
+      "supports_core_coordinate_bypass": true
+    },
+    "IEEE_1500_CORE_WRAPPER": {
+      "vendor": "Generic_IEEE1450",
+      "fabric_type": "IEEE_1500_WRAPPER",
+      "module_regex": "^(?:wby_|wir_|wrapper_cell_|ieee1500_).*$",
+      "control_pins": ["WRCK", "WRSTN", "SelectWIR", "CaptureWR", "ShiftWR", "UpdateWR", "TransferDR"],
+      "serial_in_pins": ["WSI", "wsi"],
+      "serial_out_pins": ["WSO", "wso"],
+      "parallel_in_pins": ["WPI", "wpi"],
+      "parallel_out_pins": ["WPO", "wpo"],
+      "modes": ["INTEST", "EXTEST", "BYPASS"]
+    },
+    "IEEE_1687_IJTAG_SIB_NETWORK": {
+      "vendor": "Generic_IEEE1450",
+      "fabric_type": "IEEE_1687_IJTAG",
+      "module_regex": "^(?:sib_|tessent_sib|ijtag_sib).*$",
+      "control_pins": ["TCK", "RESET", "SEL", "SI", "CE", "SE", "UE", "SO", "toSI", "fromSO"],
+      "static_after_iapply": true
+    }
+  }
+}

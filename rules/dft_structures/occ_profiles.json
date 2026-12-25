@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "specproof_dft_occ_profiles_v1",
+  "precedence_tier": "builtin",
+  "occ_profiles": {
+    "SIEMENS_TESSENT_OCC": {
+      "vendor": "Siemens_Tessent_EDT",
+      "module_regex": "^(?:tessent_occ|occ_ctrl|.*_tessent_occ_.*|OCC_CTRL.*)$",
+      "fast_clock_pins": ["fast_clk", "pll_clk", "func_clk", "clk_in", "ref_clk"],
+      "slow_clock_pins": ["slow_clk", "scan_clk", "test_clk", "ate_clk", "tck"],
+      "scan_enable_pins": ["scan_en", "se", "shift_en", "test_en"],
+      "clock_out_pins": ["clock_out", "clk_out", "occ_clk_out", "gclk_out", "clk_o"],
+      "condition_chain_regex": "(?:occ_ctrl|clock_chain|occ_shift_reg|ctrl_bit)",
+      "supports_burst_count": true,
+      "max_capture_pulses": 8
+    },
+    "SYNOPSYS_DFTMAX_OCC": {
+      "vendor": "Synopsys_TMAX_DFTMAX",
+      "module_regex": "^(?:snps_occ|occ_controller|DWC_occ|.*_snps_clk_ctrl.*)$",
+      "fast_clock_pins": ["pll_clk", "fast_clk", "core_clk", "clk_fast"],
+      "slow_clock_pins": ["ate_clk", "test_clk", "scan_clk"],
+      "scan_enable_pins": ["scan_en", "se", "test_se"],
+      "clock_out_pins": ["clk_out", "occ_clk", "clock_out"],
+      "condition_chain_regex": "(?:snps_occ_reg|occ_chain|pll_ctrl_reg)",
+      "supports_burst_count": true,
+      "max_capture_pulses": 8
+    },
+    "GENERIC_ON_CHIP_CLOCK_CTRL": {
+      "vendor": "Generic_IEEE1450",
+      "module_regex": "^(?:occ_|clk_ctrl_|at_speed_clk_).*$",
+      "fast_clock_pins": ["fast_clk", "pll_clk", "func_clk"],
+      "slow_clock_pins": ["scan_clk", "slow_clk", "test_clk"],
+      "scan_enable_pins": ["scan_en", "se"],
+      "clock_out_pins": ["clk_out", "occ_clk_out", "gclk"],
+      "condition_chain_regex": "(?:occ_|clock_ctrl_)",
+      "supports_burst_count": true,
+      "max_capture_pulses": 4
+    }
+  }
+}

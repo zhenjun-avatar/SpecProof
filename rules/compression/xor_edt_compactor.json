@@ -6,13 +6,29 @@
     "XOR_SPACE_COMPACTOR": {
       "vendor": "Synopsys_DFTMAX",
       "operator": "BITWISE_XOR",
-      "supports_x_masking": true
+      "compression_mode": "STATELESS_SPATIAL",
+      "supports_x_masking": true,
+      "supports_pipeline_stages": true,
+      "default_head_pipeline_stages": 0,
+      "default_tail_pipeline_stages": 0
     },
     "TESSENT_EDT_MASKED_XOR": {
       "vendor": "Siemens_Tessent_EDT",
       "operator": "MASKED_XOR_TREE",
+      "compression_mode": "STATELESS_SPATIAL",
       "supports_x_masking": true,
-      "default_configuration_cycles": 0
+      "supports_pipeline_stages": true,
+      "default_configuration_cycles": 0,
+      "default_head_pipeline_stages": 0,
+      "default_tail_pipeline_stages": 0
+    },
+    "CADENCE_OPMISR_TEMPORAL": {
+      "vendor": "Cadence_Modus",
+      "operator": "MISR_SIGNATURE",
+      "compression_mode": "STATEFUL_TEMPORAL",
+      "supports_x_masking": true,
+      "supports_pipeline_stages": true,
+      "requires_internal_so_wave_for_cell_localization": true
     }
   }
 }

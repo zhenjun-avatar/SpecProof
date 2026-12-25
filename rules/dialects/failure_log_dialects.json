@@ -50,6 +50,14 @@
       "coordinate_type": "PATTERN_SHIFT",
       "cycle_index_base": 0,
       "line_regex": "(?:FAILURE|ERROR|MISCOMPARE)\\s*[:\\-]?\\s*(?:pattern_set\\s+\\S+\\s+)?pat(?:tern)?\\s*[=:#]?\\s*(?P<pattern_id>[^\\s,:;|]+)\\s*[,;|]?\\s*(?:scan_out|output|channel|chain)\\s*[=:]?\\s*\"?(?P<channel>[^\\s\",:;|]+)\"?\\s*[,;|]?\\s*(?:shift_cycle|unload_cycle|cycle|cell|bit)\\s*[=:#]?\\s*(?P<shift_cycle>-?\\d+)\\s*[,;|]?\\s*exp(?:ected)?\\s*[=:]?\\s*(?P<expected>[01LHXZ])\\s*[,;|]?\\s*(?:sim(?:ulated)?|obs(?:erved)?|got|actual)\\s*[=:]?\\s*(?P<simulated>[01LHXZ])"
+    },
+    {
+      "profile_id": "siemens_tessent_ssn_core_flog",
+      "vendor_family": "Siemens_Tessent_EDT",
+      "record_type": "scan_mismatch",
+      "coordinate_type": "SSN_PACKET_BUS",
+      "cycle_index_base": 0,
+      "line_regex": "(?:SSN_FAIL|SSN_MISMATCH|FAIL_SSN)\\s*[:\\-|]?\\s*(?:PAT|pat(?:tern)?)\\s*=\\s*(?P<pattern_id>[^\\s|;,]+)\\s*[|;,]?\\s*(?:SSH|CORE|BUS|CH)\\s*=\\s*(?P<channel>[^\\s|;,]+)\\s*[|;,]?\\s*(?:PACKET_CYCLE|BUS_CYCLE|SHIFT_CYCLE|CYCLE|BIT)\\s*=\\s*(?P<shift_cycle>-?\\d+)\\s*[|;,]?\\s*EXP\\s*=\\s*(?P<expected>[01LHXZ])\\s*[|;,]?\\s*(?:OBS|SIM|GOT)\\s*=\\s*(?P<simulated>[01LHXZ])"
     }
   ]
 }

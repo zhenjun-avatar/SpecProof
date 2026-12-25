@@ -48,6 +48,7 @@ PROTOCOL_SYSTEM = (
     "You align ATPG protocol fields for a scan spec. "
     "Return JSON only with optional keys: shift_clock, capture_clock, "
     "scan_enable_signal, scan_enable_active_val, test_mode_constraints, "
+    "clock_controllers, fabric_network, dft_transform_stack, "
     "tb_hierarchy_prefix. Use names from the provided port list and STIL excerpt. "
     "Never rewrite scan chain order or fabricate cells."
 )
@@ -58,6 +59,9 @@ ALLOWED_PROTOCOL_KEYS = {
     "scan_enable_signal",
     "scan_enable_active_val",
     "test_mode_constraints",
+    "clock_controllers",
+    "fabric_network",
+    "dft_transform_stack",
 }
 
 
@@ -186,6 +190,15 @@ def _patch_protocol(spec_path: Path, patch: Dict[str, Any]) -> Dict[str, Any]:
             if value not in (0, 1):
                 continue
         if key == "test_mode_constraints" and not isinstance(value, dict):
+            continue
+        if key in ("clock_controllers", "dft_transform_stack") and not isinstance(value, list):
+            continue
+        if key == "fabric_network" and not isinstance(value, dict):
+            continue
+        if key in ("clock_controllers", "fabric_network", "dft_transform_stack"):
+            spec[key] = value
+            if key == "clock_controllers":
+                proto[key] = value
             continue
         proto[key] = value
         spec[key] = value

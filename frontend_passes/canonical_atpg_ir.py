@@ -215,12 +215,19 @@ class CanonicalScanChain:
 class ScanIR:
     scan_chains: Dict[str, CanonicalScanChain] = field(default_factory=dict)
     compression_network: Dict[str, object] = field(default_factory=lambda: {"enabled": False})
+    fabric_network: Dict[str, object] = field(default_factory=lambda: {"enabled": False})
+    dft_transform_stack: List[Dict[str, object]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        out: Dict[str, object] = {
             "scan_chains": [ch.to_dict() for ch in self.scan_chains.values()],
             "compression_network": self.compression_network or {"enabled": False},
         }
+        if self.fabric_network and self.fabric_network.get("enabled"):
+            out["fabric_network"] = dict(self.fabric_network)
+        if self.dft_transform_stack:
+            out["dft_transform_stack"] = list(self.dft_transform_stack)
+        return out
 
 
 # ============================================================================
@@ -242,9 +249,10 @@ class ProtocolIR:
     stil_signals: Dict[str, str] = field(default_factory=dict)
     capture_pulse_count: int = 1
     capture_clock_sequence: List[str] = field(default_factory=list)
+    clock_controllers: List[Dict[str, object]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        out: Dict[str, object] = {
             "shift_clock": self.shift_clock,
             "capture_clock": self.capture_clock,
             "scan_enable_signal": self.scan_enable_signal,
@@ -257,6 +265,9 @@ class ProtocolIR:
             "capture_pulse_count": self.capture_pulse_count,
             "capture_clock_sequence": list(self.capture_clock_sequence),
         }
+        if self.clock_controllers:
+            out["clock_controllers"] = list(self.clock_controllers)
+        return out
 
 
 # ============================================================================

@@ -124,6 +124,7 @@ If `status == "DIALECT_NEEDS_REFINEMENT"`:
    ```
 2. Cross-check against vendor STIL (`Signals`, `SignalGroups`, `Procedures`, `MacroDefs`) or Tessent `.tcd`:
    - Verify `shift_clock`, `capture_clock`, `scan_enable_signal` (`scan_enable_active_val`), `test_mode_constraints`, `edt_configuration_cycles`, and `compression_network` channel mappings in `<work_dir>/atpg_scan_spec.json`.
+   - For production designs with **OCC**, **EDT/DFTMAX retiming pipelines**, **IEEE 1500/1687**, or **SSN (Streaming Scan Network)**, populate declarative `clock_controllers`, `compression_network.head_pipeline_stages` / `tail_pipeline_stages`, `fabric_network`, or `dft_transform_stack` in `<work_dir>/atpg_scan_spec.json`. When Pass-1 waveform lacks internal sub-chain or OCC output nets, use `dft_boundary_transform_report.recommended_boundary_recapture_signals` to request a targeted Pass-2 COI slice.
    - Never fabricate scan cell order; chain topology must come from netlist `SI -> Q` tracing, `ScanDEF`, `STIL ScanStructures`, or `TCD`.
 
 ### Step 2: Deterministic admission gate (IC1–IC5)

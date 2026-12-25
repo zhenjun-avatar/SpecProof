@@ -1202,6 +1202,72 @@ class ATPGController:
                 for c in cands
                 if min_card is None or c.get("cardinality") == min_card
             ]
+
+        # Composable DFT Boundary Transform Pipeline (SSN / 1500 / Pipeline / EDT / OCC)
+        from engine.atpg.dft_transform_pipeline import DFTTransformPipeline
+
+        dft_pipe = DFTTransformPipeline.from_ir(ir)
+        cand_internal_chains: List[str] = []
+        if report.get("diagnosed_mode") == "edt_decompression":
+            edt_a = report.get("edt_compression_analysis") or {}
+            for c_item in (edt_a.get("maxsat_candidate_internal_chains") or [])[:2]:
+                if isinstance(c_item, dict):
+                    for ch_id in c_item.get("internal_chains") or []:
+                        if str(ch_id) not in cand_internal_chains:
+                            cand_internal_chains.append(str(ch_id))
+        dft_summary = dft_pipe.to_summary_dict(
+            ir,
+            val_snaps=val_snaps,
+            candidate_chains=cand_internal_chains or None,
+        )
+        if not dft_pipe.is_empty():
+            report["dft_boundary_transform_report"] = dft_summary
+
+        boundary_missing_sigs: List[str] = []
+        for u_chk in dft_summary.get("unobserved_boundaries") or []:
+            if isinstance(u_chk, dict):
+                for m_s in u_chk.get("missing_boundary_signals") or []:
+                    if str(m_s) not in boundary_missing_sigs:
+                        boundary_missing_sigs.append(str(m_s))
+        if cand_internal_chains and boundary_missing_sigs:
+            # Suggest targeted internal chain SI/SO/Q signals for candidate EDT chains
+            targeted_sigs = dft_pipe.suggest_all_boundary_signals(ir, candidate_chains=cand_internal_chains)
+            for t_s in targeted_sigs:
+                if t_s not in boundary_missing_sigs:
+                    boundary_missing_sigs.append(t_s)
+
+        for b_viol in dft_summary.get("boundary_violations") or []:
+            if not isinstance(b_viol, dict):
+                continue
+            f_sig = str(b_viol.get("fault_signature") or "")
+            sig_rule = viol_catalog.get(f_sig, {})
+            if f_sig == "OCC_CAPTURE_PULSE_MISMATCH":
+                occ_inst = str(b_viol.get("instance_name") or "u_occ")
+                occ_clk = str(b_viol.get("violated_net") or "occ_clk_out")
+                remediations.append(
+                    {
+                        "target_tool": "Siemens_Tessent_Dofile",
+                        "command_or_patch": sig_rule.get(
+                            "tessent_remediation_template",
+                            "analyze_drc_violation -type occ {occ_instance}",
+                        ).format(occ_instance=occ_inst, occ_clock_out=occ_clk),
+                        "rationale": str(b_viol.get("detail") or "OCC capture pulse count mismatch."),
+                    }
+                )
+            elif f_sig == "SSN_SSH_BOUNDARY_PROTOCOL_FAULT":
+                ssh_inst = str(b_viol.get("instance_name") or "u_ssh")
+                v_net = str(b_viol.get("violated_net") or "packet_valid")
+                remediations.append(
+                    {
+                        "target_tool": "Siemens_Tessent_Dofile",
+                        "command_or_patch": sig_rule.get(
+                            "tessent_remediation_template",
+                            "report_ssn_configuration -ssh {ssh_instance}",
+                        ).format(ssh_instance=ssh_inst, violated_net=v_net),
+                        "rationale": str(b_viol.get("detail") or "SSN SSH boundary control failure."),
+                    }
+                )
+
         p8 = AlternativeEvidenceAdvisor.advise(
             remaining_alternatives=p8_alts,
             missing_signals=p8_missing,
@@ -1209,8 +1275,15 @@ class ATPGController:
             competing_nets=p8_competing,
             edt_min_solutions=edt_min_sols if len(edt_min_sols) > 1 else None,
             capture_alternatives=cap_alts or None,
+            boundary_recapture_signals=boundary_missing_sigs or None,
         )
         report["p8_alternative_evidence"] = p8.to_dict()
+        if boundary_missing_sigs:
+            existing_recap = list(report.get("suggested_recapture_signals") or [])
+            for b_s in boundary_missing_sigs:
+                if b_s not in existing_recap:
+                    existing_recap.append(b_s)
+            report["suggested_recapture_signals"] = existing_recap
 
         if joint_res.cross_pattern_incompatible and ir.evidence_ir.evidence_status in (
             "ROOT_CAUSE_PROVEN",
@@ -1558,7 +1631,11 @@ class ATPGController:
 
         if manifest is not None:
             report = ProjectManifestLoader.remap_report_to_canonical_coordinates(report, manifest)
-        report = _finalize(report, extra_signals=list(div.missing_waveform_signals or []))
+        extra_recap = list(div.missing_waveform_signals or [])
+        for b_s in boundary_missing_sigs:
+            if b_s not in extra_recap:
+                extra_recap.append(b_s)
+        report = _finalize(report, extra_signals=extra_recap)
         if report.get("performance_metrics") and isinstance(report.get("performance_metrics"), dict):
             metrics = dict(report["performance_metrics"])
             metrics["replay_cost_ms"] = float(report.get("replay_cost_ms") or 0.0)

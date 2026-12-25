@@ -27,6 +27,14 @@
     "EDT_XOR_COMPACTOR_INTERNAL_CHAIN_FAULT": {
       "tmax_remediation_template": "run_diagnosis {failure_log} -chain_test\nset_scan_compression -mask_chain {internal_chains}",
       "tessent_remediation_template": "diagnose_failures {failure_log} -edt_chain {internal_chains}"
+    },
+    "OCC_CAPTURE_PULSE_MISMATCH": {
+      "tmax_remediation_template": "report_clocks -occ {occ_instance}\n# Verify fast_clk enable and OCC condition bits for {occ_clock_out}",
+      "tessent_remediation_template": "analyze_drc_violation -type occ {occ_instance}\n# Check OCC shift register condition bits and pll_clk gate on {occ_clock_out}"
+    },
+    "SSN_SSH_BOUNDARY_PROTOCOL_FAULT": {
+      "tmax_remediation_template": "report_scan_path -core {ssh_instance}",
+      "tessent_remediation_template": "report_ssn_configuration -ssh {ssh_instance}\n# Verify IJTAG SIB / SSH slot enable for {violated_net}"
     }
   }
 }

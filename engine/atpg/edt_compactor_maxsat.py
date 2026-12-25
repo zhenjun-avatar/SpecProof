@@ -399,9 +399,27 @@ class EDTCompactorMaxSATSolver:
     ) -> str:
         """
         Maps `(internal_chain_tap, shift_cycle)` back to the concrete RTL scan cell.
-        Refuses to clamp out-of-range shift_cycle values to cell 0!
+        Accounts for both `edt_configuration_cycles` and `tail_pipeline_stages` / `PIPELINE_SHIFT`
+        transform offsets, and refuses to clamp out-of-range shift_cycle values to cell 0!
         """
-        eff_cycle = shift_cycle - getattr(ir, "edt_configuration_cycles", 0)
+        comp_net = ir.compression_network or {}
+        tail_pipe = int(
+            comp_net.get("tail_pipeline_stages", 0)
+            or comp_net.get("pipeline_stages", 0)
+            or (getattr(ir, "test_procedure", {}) or {}).get("edt_pipeline_latency", 0)
+            or 0
+        )
+        from engine.atpg.dft_transform_pipeline import DFTTransformPipeline, ProjectedCoordinate
+
+        dft_pipe = DFTTransformPipeline.from_ir(ir)
+        if not dft_pipe.is_empty():
+            proj = dft_pipe.project_coordinates(
+                [ProjectedCoordinate(pattern_id=pattern_id or "pattern_0", channel_or_chain=tap_name, shift_cycle=shift_cycle)],
+                ir,
+            )
+            if proj and proj[0].pipeline_offset_applied > 0:
+                tail_pipe = proj[0].pipeline_offset_applied
+        eff_cycle = shift_cycle - getattr(ir, "edt_configuration_cycles", 0) - tail_pipe
         for cid, chain in ir.scan_chains.items():
             if cid == tap_name or chain.scan_out_port == tap_name:
                 n = len(chain.cells)

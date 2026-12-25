@@ -104,6 +104,7 @@ class RuleCatalogLoader:
             "cell_libraries",
             "protocols",
             "compression",
+            "dft_structures",
             "diagnostics",
             "remediation",
             "dialects",
@@ -146,6 +147,8 @@ class RuleCatalogLoader:
             "rtl_scan_mux_inference": {},
             "dft_violation_signatures": {},
             "compression_architectures": {},
+            "occ_profiles": {},
+            "fabric_profiles": {},
         }
 
         for rank, tier, f_path, data in loaded_items:
@@ -217,6 +220,26 @@ class RuleCatalogLoader:
                     rule_k = f"compression_architectures.{c_id}"
                     cls._record_provenance(prov, rule_k, cat_id, tier, rel_name, ver)
                     comp_dst[c_id] = c_body
+
+            # Merge occ_profiles (On-Chip Clock Controller profiles)
+            if "occ_profiles" in data and isinstance(data["occ_profiles"], dict):
+                occ_dst: dict = merged["occ_profiles"]  # type: ignore[assignment]
+                for o_id, o_body in data["occ_profiles"].items():
+                    rule_k = f"occ_profiles.{o_id}"
+                    cls._record_provenance(prov, rule_k, cat_id, tier, rel_name, ver)
+                    cur_o = occ_dst.setdefault(o_id, {})
+                    if isinstance(o_body, dict):
+                        cur_o.update(o_body)
+
+            # Merge fabric_profiles (SSN / IEEE 1500 / IEEE 1687 IJTAG transport profiles)
+            if "fabric_profiles" in data and isinstance(data["fabric_profiles"], dict):
+                fab_dst: dict = merged["fabric_profiles"]  # type: ignore[assignment]
+                for f_id, f_body in data["fabric_profiles"].items():
+                    rule_k = f"fabric_profiles.{f_id}"
+                    cls._record_provenance(prov, rule_k, cat_id, tier, rel_name, ver)
+                    cur_f = fab_dst.setdefault(f_id, {})
+                    if isinstance(f_body, dict):
+                        cur_f.update(f_body)
 
             # Merge combinational_cell_types (Liberty compile / inventory noise filter)
             if "combinational_cell_types" in data and isinstance(

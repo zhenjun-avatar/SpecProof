@@ -170,6 +170,11 @@ class ClockTimingDiagnoser:
         domains = list(clock_domains or [])
         if local_clock and local_clock not in domains:
             domains.append(local_clock)
+        for occ in getattr(ir, "clock_controllers", []) or []:
+            if isinstance(occ, dict) and occ.get("clock_out_net"):
+                c_out = str(occ["clock_out_net"])
+                if c_out not in domains:
+                    domains.append(c_out)
 
         trace = {"timescale": "", "edges": {}, "sample_times": []}
         if vcd_path is not None:
@@ -198,6 +203,31 @@ class ClockTimingDiagnoser:
             broken_cell_path=broken_cell_path,
             sampling_window=sampling_window,
         )
+
+        # Check On-Chip Clock Controller (OCC) burst boundary health if OCC controllers are configured
+        if getattr(ir, "clock_controllers", None) and val_snaps:
+            from engine.atpg.dft_transform_pipeline import ClockBurstTransform
+
+            occ_op = ClockBurstTransform(
+                transform_id="p6_occ_clock_burst",
+                params={"clock_controllers": list(ir.clock_controllers)},
+            )
+            occ_chk = occ_op.verify_boundary_health(ir, val_snaps, vcd_clock_trace=trace)
+            if not occ_chk.healthy and occ_chk.fault_signature == "OCC_CAPTURE_PULSE_MISMATCH":
+                return ClockTimingResult(
+                    detected=True,
+                    fault_kind="OCC_CAPTURE_PULSE_MISMATCH",
+                    clock_net=occ_chk.violated_net or local_clock,
+                    fail_cycle=fail_cycle,
+                    requires_sdf=False,
+                    status="ROOT_CAUSE_CANDIDATE",
+                    detail=occ_chk.detail,
+                    events=[occ_chk.to_dict()],
+                    timescale=timescale,
+                    local_clock=occ_chk.violated_net or local_clock,
+                    sampling_window=sampling_window,
+                    sdf_correlation=sdf_corr,
+                )
 
         if violations and not sdf_present:
             return ClockTimingResult(

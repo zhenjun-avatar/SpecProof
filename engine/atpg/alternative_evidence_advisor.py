@@ -63,6 +63,7 @@ class AlternativeEvidenceAdvisor:
         competing_nets: Optional[Sequence[str]] = None,
         edt_min_solutions: Optional[Sequence[Sequence[str]]] = None,
         capture_alternatives: Optional[Sequence[str]] = None,
+        boundary_recapture_signals: Optional[Sequence[str]] = None,
     ) -> AlternativeEvidenceResult:
         remaining: List[List[str]] = [list(item) for item in (remaining_alternatives or [])]
         excluded = [dict(item) for item in (excluded_explanations or [])]
@@ -144,6 +145,21 @@ class AlternativeEvidenceAdvisor:
             )
         else:
             uniq_missing = []
+
+        if boundary_recapture_signals:
+            b_sigs = sorted({str(s) for s in boundary_recapture_signals if s})
+            if b_sigs:
+                suggestions.append(
+                    SupplementalEvidenceSuggestion(
+                        kind="DFT_BOUNDARY_COI_RECAPTURE",
+                        signals=b_sigs,
+                        reason=(
+                            "Pass-1 outer DFT shell de-aliasing complete; recapture these internal "
+                            "boundary signals (OCC clock_out, SSH virtual ports, or candidate EDT "
+                            "sub-chains) to cut inside the DFT shell in Pass 2."
+                        ),
+                    )
+                )
 
         # Deduplicate remaining alternatives while preserving order.
         seen = set()

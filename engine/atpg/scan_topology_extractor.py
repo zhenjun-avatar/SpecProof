@@ -295,6 +295,7 @@ class ScanTopologyExtractor:
 
         cls._detect_xor_compactor_network(ir, parsed, so_re)
         cls._extract_clock_gating_metadata(ir, parsed)
+        cls._detect_occ_and_fabric_structures(ir, parsed, design_ir, rules)
         cls._detect_known_x_sources(ir, parsed, scan_inst_meta)
 
         ir.sync_sub_models()
@@ -723,6 +724,118 @@ class ScanTopologyExtractor:
                         "enable": en_cands[0],
                     }
                     break
+
+    @classmethod
+    def _detect_occ_and_fabric_structures(
+        cls,
+        ir: CanonicalScanIR,
+        parsed: ParsedVerilogModule,
+        design_ir: Optional[DesignIR],
+        rules: dict,
+    ) -> None:
+        """
+        Automatically discovers On-Chip Clock Controllers (OCC) and SSN / 1500 / 1687 fabric
+        instances from declarative `occ_profiles` / `fabric_profiles` rules or structural
+        clock-mux ternary assigns (`occ_clk = scan_en ? slow_clk : fast_clk_gated`).
+        """
+        occ_profiles = rules.get("occ_profiles", {}) if isinstance(rules, dict) else {}
+        fabric_profiles = rules.get("fabric_profiles", {}) if isinstance(rules, dict) else {}
+        existing_occ_outs = {
+            str(o.get("clock_out_net")) for o in ir.clock_controllers if isinstance(o, dict)
+        }
+
+        if design_ir and design_ir.unresolved_cells:
+            for u_cell in design_ir.unresolved_cells:
+                c_type = u_cell.cell_type
+                pins = u_cell.connected_pins or {}
+                for prof_id, prof in occ_profiles.items():
+                    if not isinstance(prof, dict) or not prof.get("module_regex"):
+                        continue
+                    if re.search(str(prof["module_regex"]), c_type, re.I) or re.search(
+                        str(prof["module_regex"]), u_cell.inst_name, re.I
+                    ):
+                        clk_out = ""
+                        for p_name in prof.get("clock_out_pins", []):
+                            if p_name in pins:
+                                clk_out = pins[p_name]
+                                break
+                        if not clk_out and u_cell.output_nets:
+                            clk_out = u_cell.output_nets[0]
+                        if clk_out and clk_out not in existing_occ_outs:
+                            fast_clk = next(
+                                (pins[p] for p in prof.get("fast_clock_pins", []) if p in pins),
+                                "",
+                            )
+                            slow_clk = next(
+                                (pins[p] for p in prof.get("slow_clock_pins", []) if p in pins),
+                                ir.shift_clock,
+                            )
+                            se_net = next(
+                                (pins[p] for p in prof.get("scan_enable_pins", []) if p in pins),
+                                ir.scan_enable_signal,
+                            )
+                            ir.clock_controllers.append(
+                                {
+                                    "occ_id": u_cell.inst_name,
+                                    "clock_domain": clk_out,
+                                    "occ_instance": u_cell.inst_name,
+                                    "profile_id": prof_id,
+                                    "fast_clock_net": fast_clk,
+                                    "slow_clock_net": slow_clk,
+                                    "scan_enable_net": se_net,
+                                    "clock_out_net": clk_out,
+                                    "expected_capture_pulses": int(ir.protocol_ir.capture_pulse_count or 1),
+                                }
+                            )
+                            existing_occ_outs.add(clk_out)
+                        break
+
+                for prof_id, f_prof in fabric_profiles.items():
+                    if not isinstance(f_prof, dict) or not f_prof.get("module_regex"):
+                        continue
+                    if re.search(str(f_prof["module_regex"]), c_type, re.I) or re.search(
+                        str(f_prof["module_regex"]), u_cell.inst_name, re.I
+                    ):
+                        ir.fabric_network.setdefault("enabled", True)
+                        ir.fabric_network.setdefault(
+                            "fabric_type", str(f_prof.get("fabric_type") or "SSN_PACKET_FABRIC")
+                        )
+                        nodes = ir.fabric_network.setdefault("ssh_nodes", [])
+                        if isinstance(nodes, list):
+                            nodes.append(
+                                {
+                                    "ssh_id": u_cell.inst_name,
+                                    "ssh_instance": u_cell.inst_name,
+                                    "slot_offset": 0,
+                                    "slot_stride": 1,
+                                }
+                            )
+                        break
+
+        # Structural RTL OCC detection: `assign occ_clk_out = scan_en ? slow_clk : fast_gated_clk`
+        se_sig = ir.scan_enable_signal
+        for lhs, a_ast in parsed.assigns.items():
+            if lhs in existing_occ_outs:
+                continue
+            if "occ" in lhs.lower() and isinstance(a_ast.expr, TernaryNode):
+                cond_ids = cls._collect_idents(a_ast.expr.cond)
+                if se_sig in cond_ids or any("se" in s.lower() or "scan" in s.lower() for s in cond_ids):
+                    true_ids = sorted(cls._collect_idents(a_ast.expr.true_expr))
+                    false_ids = sorted(cls._collect_idents(a_ast.expr.false_expr))
+                    ir.clock_controllers.append(
+                        {
+                            "occ_id": f"rtl_occ_{lhs}",
+                            "clock_domain": lhs,
+                            "occ_instance": f"rtl_occ_{lhs}",
+                            "profile_id": "GENERIC_ON_CHIP_CLOCK_CTRL",
+                            "fast_clock_net": false_ids[0] if false_ids else "",
+                            "slow_clock_net": true_ids[0] if true_ids else ir.shift_clock,
+                            "scan_enable_net": next(iter(cond_ids)) if cond_ids else se_sig,
+                            "clock_out_net": lhs,
+                            "expected_capture_pulses": int(ir.protocol_ir.capture_pulse_count or 1),
+                        }
+                    )
+                    existing_occ_outs.add(lhs)
 
     @classmethod
     def _detect_known_x_sources(

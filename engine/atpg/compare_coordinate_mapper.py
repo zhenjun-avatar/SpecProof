@@ -71,9 +71,12 @@ class UnifiedCompareCoordinate:
     mapping_status: str = "MAPPED_OK"
     diagnostic_reason: str = ""
     candidate_internal_cells: List[Dict[str, object]] = field(default_factory=list)
+    core_instance: str = ""
+    ssh_id: str = ""
+    applied_transforms: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "pattern_id": self.pattern_id,
             "phase_kind": self.phase_kind,
             "capture_pulse_index": self.capture_pulse_index,
@@ -105,6 +108,13 @@ class UnifiedCompareCoordinate:
             "diagnostic_reason": self.diagnostic_reason,
             "candidate_internal_cells": list(self.candidate_internal_cells),
         }
+        if self.core_instance:
+            out["core_instance"] = self.core_instance
+        if self.ssh_id:
+            out["ssh_id"] = self.ssh_id
+        if self.applied_transforms:
+            out["applied_transforms"] = list(self.applied_transforms)
+        return out
 
 
 class CompareCoordinateMapper:
@@ -259,10 +269,37 @@ class CompareCoordinateMapper:
             if edt_configuration_cycles is not None
             else int(getattr(ir, "edt_configuration_cycles", 0) or proc.get("edt_configuration_cycles", 0) or 0)
         )
+        comp_net = ir.compression_network or {}
+        from engine.atpg.dft_transform_pipeline import DFTTransformPipeline, ProjectedCoordinate
+
+        dft_pipe = DFTTransformPipeline.from_ir(ir)
+        proj_list = dft_pipe.project_coordinates(
+            [
+                ProjectedCoordinate(
+                    pattern_id=pattern_id or "pattern_0",
+                    channel_or_chain=chain_or_channel,
+                    shift_cycle=shift_cycle,
+                    expected=expected,
+                    observed=observed,
+                )
+            ],
+            ir,
+        )
+        proj = proj_list[0] if proj_list else None
+        if proj is not None:
+            chain_or_channel = proj.channel_or_chain
+            shift_cycle = proj.shift_cycle + proj.pipeline_offset_applied
+
         p_lat = (
             int(edt_pipeline_latency)
             if edt_pipeline_latency is not None
-            else int(proc.get("edt_pipeline_latency", 0) or (ir.compression_network or {}).get("pipeline_stages", 0) or 0)
+            else int(
+                proc.get("edt_pipeline_latency", 0)
+                or comp_net.get("pipeline_stages", 0)
+                or (proj.pipeline_offset_applied if proj is not None else 0)
+                or comp_net.get("tail_pipeline_stages", 0)
+                or 0
+            )
         )
         e_rel = policy.strobe_edge_relation
         c_dir = (
@@ -523,6 +560,12 @@ class CompareCoordinateMapper:
         if internal_cands:
             for r in results:
                 r.candidate_internal_cells = list(internal_cands)
+
+        if proj is not None:
+            for r in results:
+                r.core_instance = proj.core_instance
+                r.ssh_id = proj.ssh_id
+                r.applied_transforms = list(proj.applied_transforms)
 
         return results
 

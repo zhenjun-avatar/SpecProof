@@ -27,6 +27,16 @@
       "severity": "HIGH",
       "violated_pin": "SO",
       "description": "External compressed channel mismatch traced via MaxSAT minimum-cardinality de-aliasing to internal scan sub-chain(s) `{internal_chains}`."
+    },
+    "OCC_CAPTURE_PULSE_MISMATCH": {
+      "severity": "CRITICAL",
+      "violated_pin": "CK",
+      "description": "On-Chip Clock Controller (`{occ_instance}`) output `{occ_clock_out}` emitted `{observed_pulses}` capture pulse(s) instead of protocol-expected `{expected_pulses}` pulse(s)."
+    },
+    "SSN_SSH_BOUNDARY_PROTOCOL_FAULT": {
+      "severity": "CRITICAL",
+      "violated_pin": "SE",
+      "description": "Streaming Scan Network Host (`{ssh_instance}`) or wrapper boundary failed to assert valid core-level scan controls (`{violated_net}`) during active packet slot."
     }
   }
 }

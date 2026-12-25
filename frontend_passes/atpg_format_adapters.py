@@ -64,6 +64,9 @@ class CanonicalScanIR:
     failure_log_records: List[FailureLogRecord] = field(default_factory=list)
     signal_groups: Dict[str, List[str]] = field(default_factory=dict)
     clock_gating: Dict[str, object] = field(default_factory=dict)
+    clock_controllers: List[Dict[str, object]] = field(default_factory=list)
+    fabric_network: Dict[str, object] = field(default_factory=dict)
+    dft_transform_stack: List[Dict[str, object]] = field(default_factory=list)
     explicit_protocol_fields: Dict[str, str] = field(default_factory=dict)
 
     # Explicit 6-layer sub-IR models (+ CausalIR for cross-frame origin chains)
@@ -80,6 +83,8 @@ class CanonicalScanIR:
         self.design_ir.module_name = self.module
         self.scan_ir.scan_chains = self.scan_chains
         self.scan_ir.compression_network = self.compression_network or {"enabled": False}
+        self.scan_ir.fabric_network = self.fabric_network or {"enabled": False}
+        self.scan_ir.dft_transform_stack = list(self.dft_transform_stack)
         self.protocol_ir.vendor_tool = self.vendor_tool
         self.protocol_ir.shift_clock = self.shift_clock
         self.protocol_ir.capture_clock = self.capture_clock
@@ -89,6 +94,7 @@ class CanonicalScanIR:
         self.protocol_ir.edt_configuration_cycles = self.edt_configuration_cycles
         self.protocol_ir.signal_groups = self.signal_groups
         self.protocol_ir.test_procedure = dict(self.test_procedure)
+        self.protocol_ir.clock_controllers = list(self.clock_controllers)
         self.timeline_ir.patterns = self.patterns
         self.timeline_ir.build_pattern_expectations(self.scan_chains)
         # Attach sampling contract early so mapper / grade fail-closed work before wave build.
@@ -127,6 +133,12 @@ class CanonicalScanIR:
         }
         if self.clock_gating:
             spec_out["clock_gating"] = dict(self.clock_gating)
+        if self.clock_controllers:
+            spec_out["clock_controllers"] = list(self.clock_controllers)
+        if self.fabric_network and self.fabric_network.get("enabled"):
+            spec_out["fabric_network"] = dict(self.fabric_network)
+        if self.dft_transform_stack:
+            spec_out["dft_transform_stack"] = list(self.dft_transform_stack)
         return spec_out
 
 
@@ -246,6 +258,15 @@ class ATPGFormatAdapters:
             ir.known_x_sources = data.get("known_x_sources", [])
             gating = data.get("clock_gating") or {}
             ir.clock_gating = dict(gating) if isinstance(gating, dict) else {}
+            occ_list = data.get("clock_controllers") or tp.get("clock_controllers") or []
+            if isinstance(occ_list, list):
+                ir.clock_controllers = [dict(x) for x in occ_list if isinstance(x, dict)]
+            fab = data.get("fabric_network") or {}
+            if isinstance(fab, dict):
+                ir.fabric_network = dict(fab)
+            t_stack = data.get("dft_transform_stack") or []
+            if isinstance(t_stack, list):
+                ir.dft_transform_stack = [dict(x) for x in t_stack if isinstance(x, dict)]
 
             for ch_obj in data.get("scan_chains", []):
                 cid = ch_obj["chain_id"]
@@ -592,13 +613,66 @@ class ATPGFormatAdapters:
         report_path: Path,
         dialect_profile_path: Optional[Path] = None,
     ) -> None:
-        """Parses tabular or CSV scan cell reports via Declarative Dialect Profiles."""
+        """Parses tabular or CSV scan cell reports (plus Tessent TCD OCC/SSN/EDT directives) via Declarative Dialect Profiles."""
         profiles = cls.load_dialect_profiles("tabular_scan_cell", dialect_profile_path)
         compiled = [(p["profile_id"], re.compile(p["line_regex"], re.I)) for p in profiles]
+        occ_re = re.compile(
+            r'^\s*occ_controller\s*\(\s*"?(?P<occ_id>[^",\s]+)"?\s*,\s*"?(?P<clock_domain>[^",\s]+)"?\s*,\s*"?(?P<clock_out_net>[^",\s]+)"?(?:\s*,\s*(?P<pulses>\d+))?(?:\s*,\s*"?(?P<fast_clock>[^",\s\)]+)"?)?\s*\)\s*;?\s*$',
+            re.I,
+        )
+        ssh_re = re.compile(
+            r'^\s*ssn_ssh\s*\(\s*"?(?P<ssh_id>[^",\s]+)"?\s*,\s*"?(?P<core_instance>[^",\s]+)"?\s*,\s*(?P<slot_offset>\d+)\s*,\s*(?P<slot_stride>\d+)(?:\s*,\s*"?(?P<ext_channel>[^",\s\)]+)"?)?\s*\)\s*;?\s*$',
+            re.I,
+        )
+        pipe_re = re.compile(
+            r'^\s*edt_pipeline\s*\(\s*(?P<head>\d+)\s*,\s*(?P<tail>\d+)\s*\)\s*;?\s*$',
+            re.I,
+        )
 
         for line in report_path.read_text(encoding="utf-8", errors="ignore").splitlines():
             s = line.strip()
             if not s or s.startswith("#") or s.startswith("//") or s.lower().startswith("chain"):
+                continue
+            m_occ = occ_re.match(s)
+            if m_occ:
+                gd = m_occ.groupdict()
+                ir.clock_controllers.append(
+                    {
+                        "occ_id": gd["occ_id"],
+                        "clock_domain": gd["clock_domain"],
+                        "occ_instance": gd["occ_id"],
+                        "clock_out_net": DesignIR.normalize_identifier(gd["clock_out_net"]),
+                        "expected_capture_pulses": int(gd["pulses"]) if gd.get("pulses") else int(ir.protocol_ir.capture_pulse_count or 1),
+                        "fast_clock_net": DesignIR.normalize_identifier(gd["fast_clock"]) if gd.get("fast_clock") else "",
+                    }
+                )
+                continue
+            m_ssh = ssh_re.match(s)
+            if m_ssh:
+                gd = m_ssh.groupdict()
+                ir.fabric_network.setdefault("enabled", True)
+                ir.fabric_network.setdefault("fabric_type", "SSN_PACKET_FABRIC")
+                nodes = ir.fabric_network.setdefault("ssh_nodes", [])
+                if isinstance(nodes, list):
+                    ch_map = {}
+                    if gd.get("ext_channel"):
+                        ch_map["0"] = gd["ext_channel"]
+                    nodes.append(
+                        {
+                            "ssh_id": gd["ssh_id"],
+                            "core_instance": gd["core_instance"],
+                            "ssh_instance": gd["ssh_id"],
+                            "slot_offset": int(gd["slot_offset"]),
+                            "slot_stride": int(gd["slot_stride"]),
+                            "channel_map": ch_map,
+                        }
+                    )
+                continue
+            m_pipe = pipe_re.match(s)
+            if m_pipe:
+                ir.compression_network.setdefault("enabled", True)
+                ir.compression_network["head_pipeline_stages"] = int(m_pipe.group("head"))
+                ir.compression_network["tail_pipeline_stages"] = int(m_pipe.group("tail"))
                 continue
             for _, rx in compiled:
                 m = rx.match(s)
