@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "blog_title": "SpecProof Technical Blog",
+  "description": "Deep dives into SpecProof's declarative contracts, canonical IR, deterministic formal diagnosis primitives, and L0-L5 evidence grading.",
+  "posts": [
+    {
+      "id": "01-specproof-architecture-and-principles",
+      "order": 1,
+      "title": "SpecProof 核心原理：从波形现象到可证明的 ATPG 根因诊断",
+      "series": "architecture",
+      "tags": ["ATPG", "Formal-Verification", "SAT", "MBD", "Evidence-Grade"],
+      "status": "published",
+      "file": "01-specproof-architecture-and-principles.md",
+      "summary": "系统拆解 SpecProof 如何通过声明式 Spec 契约、6-Model Canonical IR、确定性证明原语与 L0-L5 证据等级解决 ATPG 仿真失败根因诊断难题。"
+    },
+    {
+      "id": "02-canonical-ir-and-dft-transforms",
+      "order": 2,
+      "title": "声明式前端与 6-Model Canonical IR：如何屏蔽工具方言与 DFT 架构差异",
+      "series": "frontend-and-ir",
+      "tags": ["Canonical-IR", "STIL", "ScanDEF", "OCC", "EDT", "SSN"],
+      "status": "planned",
+      "file": "02-canonical-ir-and-dft-transforms.md",
+      "summary": "深入 frontend_passes 与 dft_transform_pipeline，解析如何将不同格式与边界变换规约到统一扫描诊断语义。"
+    },
+    {
+      "id": "03-sat-mbd-and-counterfactual-proof",
+      "order": 3,
+      "title": "确定性证明原语：SAT、MBD、Dual-Rail X-Tracer 与反事实验证",
+      "series": "formal-engine",
+      "tags": ["SAT", "MaxSAT", "MBD", "X-Propagation", "Counterfactual"],
+      "status": "planned",
+      "file": "03-sat-mbd-and-counterfactual-proof.md",
+      "summary": "剖析 engine/atpg/prove 层的核心算法以及 Layer-6 EvidenceVerifier 如何验证唯一性与因果充分性。"
+    },
+    {
+      "id": "04-evidence-grades-l0-to-l5",
+      "order": 4,
+      "title": "L0–L5 证据等级体系：为什么“只降不升”是诊断可信度的底线",
+      "series": "verification",
+      "tags": ["Evidence-Grade", "Replay", "Reliability", "Agent-Boundary"],
+      "status": "planned",
+      "file": "04-evidence-grades-l0-to-l5.md",
+      "summary": "详解 L0-L5 分级语义、多维度独立指标，以及如何防止 Agent/LLM 在证据不足时产生归因幻觉。"
+    },
+    {
+      "id": "05-fst-timing-and-large-scale-slicing",
+      "order": 5,
+      "title": "大规模波形按需切片与 COI 动态时序诊断",
+      "series": "scalability",
+      "tags": ["FST", "VCD", "Wave-Slicing", "COI", "STA", "SDF"],
+      "status": "planned",
+      "file": "05-fst-timing-and-large-scale-slicing.md",
+      "summary": "介绍 FST/VCD 流式切片、ResourceBudget 降级策略与 COI 动态时序分析。"
+    }
+  ]
+}

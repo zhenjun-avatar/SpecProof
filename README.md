@@ -70,7 +70,8 @@ Agent Skills live in `.agents/skills/`. Cursor loads that directory directly. Cu
 | `scripts/` | Regression gate and declarative flow entry points |
 | `tests/` | Unit and integration tests |
 
-Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.
+Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.  
+Technical blog & architecture deep-dives: `blog/README.md`.
 
 ## Tests
 
