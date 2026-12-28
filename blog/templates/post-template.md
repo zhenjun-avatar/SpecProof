@@ -1,6 +1,6 @@
 ---
 id: NN-short-slug
-title: 文章标题
+title: Article Title
 series: architecture | frontend-and-ir | formal-engine | verification | scalability
 tags: [ATPG, SpecProof]
 order: 0
@@ -8,31 +8,31 @@ status: draft
 date: YYYY-MM-DD
 ---
 
-# 文章标题
+# Article Title
 
-> **摘要**：用 2–3 句话说明本文要解决的核心问题、涉及的 SpecProof 模块以及读者将获得的结论。
+> **Summary**: In 2–3 sentences, state the core problem addressed, the SpecProof modules involved, and the key takeaway.
 
-## 1. 背景与痛点
+## 1. Background & Problem Statement
 
-描述该专题面对的真实工程或形式化问题，避免泛泛而谈。
+Describe the concrete engineering or formal verification challenge this post addresses.
 
-## 2. 核心设计原理
+## 2. Core Design Principles
 
-- 阐述设计原则、不变量（Invariants）与权衡。
-- 如有数据流或状态流转，使用 Mermaid 图表清晰表达。
+- Explain the key invariants, trade-offs, and design rationale.
+- Use Mermaid diagrams when illustrating dataflow or state transitions.
 
-## 3. 代码与架构映射
+## 3. Code & Architecture Mapping
 
-| 概念/步骤 | 对应模块 | 关键职责 |
+| Concept / Step | Module | Responsibility |
 |---|---|---|
-| 示例组件 | `engine/atpg/...` | 简要说明 |
+| Example component | `engine/atpg/...` | Brief description |
 
-## 4. 边界、局限与可验证性
+## 4. Boundaries, Limitations & Verifiability
 
-- 说明该机制在哪些前提下成立，缺失哪些证据时会降级（例如退化到 L2/L3 或触发 recapture）。
-- 给出对应的单元测试或回归验证入口。
+- State the assumptions under which the mechanism holds and what causes grade degradation or recapture requests.
+- Point to relevant unit tests or regression checks.
 
-## 5. 延伸阅读
+## 5. Further Reading
 
-- 上一篇 / 下一篇链接
-- 相关源码与 Schema 链接
+- Previous / next post links
+- Relevant source files and JSON schemas
