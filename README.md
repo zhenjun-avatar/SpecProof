@@ -2,6 +2,8 @@
 
 Built on declarative Spec contracts and a deterministic formal engine, SpecProof checks simulation waveforms and fail logs against exact scan expectations—delivering verifiable, reliable root-cause debug.
 
+> **Technical Blog**: [SpecProof Core Principles & Architecture](blog/01-specproof-architecture-and-principles.md) · [All Posts](blog/README.md)
+
 ## End-to-end pipeline
 
 ![End-to-end pipeline](assets/end-to-end-pipeline.png)
@@ -70,8 +72,7 @@ Agent Skills live in `.agents/skills/`. Cursor loads that directory directly. Cu
 | `scripts/` | Regression gate and declarative flow entry points |
 | `tests/` | Unit and integration tests |
 
-Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.  
-Technical blog & architecture deep-dives: `blog/README.md`.
+Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.
 
 ## Tests
 
