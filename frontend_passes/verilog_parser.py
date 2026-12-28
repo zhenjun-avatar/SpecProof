@@ -861,152 +861,211 @@ class VerilogASTCompiler:
     ) -> None:
         in_always = False
         in_reset_branch = False
-        in_clock_branch = False
-
+        async_reset_names: Set[str] = set()
         cond_chain: List[ASTNode] = []
         case_expr: Optional[ASTNode] = None
         branch_assignments: Dict[str, List[Tuple[Optional[ASTNode], ASTNode, int, str]]] = {}
 
+        def _flush_seq() -> None:
+            for lhs, branches in list(branch_assignments.items()):
+                if not branches:
+                    continue
+                if len(branches) == 1 and branches[0][0] is None:
+                    _, expr_ast, line0, snip0 = branches[0]
+                    seq_updates[lhs] = SeqUpdateAST(
+                        lhs=lhs,
+                        expr=expr_ast,
+                        file=rel_file,
+                        line=line0,
+                        snippet=snip0,
+                        fanin=collect_fanin(expr_ast),
+                    )
+                    continue
+                folded: ASTNode = IdentNode(lhs)
+                first_line = branches[0][2]
+                snippets: List[str] = []
+                for cond_node, rhs_node, lno, snip in reversed(branches):
+                    snippets.append(f"L{lno}: {snip}")
+                    if cond_node is None or (
+                        isinstance(cond_node, ConstNode) and cond_node.value == 1
+                    ):
+                        folded = rhs_node
+                    else:
+                        folded = TernaryNode(cond_node, rhs_node, folded)
+                seq_updates[lhs] = SeqUpdateAST(
+                    lhs=lhs,
+                    expr=folded,
+                    file=rel_file,
+                    line=first_line,
+                    snippet=" | ".join(reversed(snippets)),
+                    fanin=collect_fanin(folded),
+                )
+            branch_assignments.clear()
+
+        def _strip_begin(stmt: str) -> str:
+            s = stmt.strip()
+            if s.endswith(" begin"):
+                return s[: -len(" begin")].strip()
+            if s.endswith("begin") and s != "begin":
+                return s[: -len("begin")].strip()
+            return s
+
+        def _is_reset_cond(cond_s: str) -> bool:
+            m = re.match(r"^[!~]\s*([a-zA-Z_][a-zA-Z0-9_]*)$", cond_s.strip())
+            if m and m.group(1) in async_reset_names:
+                return True
+            m2 = re.match(r"^([a-zA-Z_][a-zA-Z0-9_]*)$", cond_s.strip())
+            if m2 and m2.group(1) in async_reset_names:
+                return True
+            rst_name = ""
+            m3 = re.search(r"[!~]?\s*([a-zA-Z_][a-zA-Z0-9_]*)", cond_s)
+            if m3:
+                rst_name = m3.group(1).lower()
+            return rst_name in {"rst_n", "rst_ni", "aresetn", "reset_n", "rn"} or rst_name.endswith(
+                "rst_n"
+            )
+
+        def _record_nba(lhs: str, rhs_s: str, lineno: int, orig: str, cond: Optional[ASTNode]) -> None:
+            if lhs not in signals:
+                return
+            signals[lhs].kind = "state"
+            rhs_ast = VerilogExprParser(rhs_s, params).parse()
+            if in_reset_branch:
+                if isinstance(rhs_ast, ConstNode):
+                    reset_values[lhs] = rhs_ast.value
+                return
+            branch_assignments.setdefault(lhs, []).append((cond, rhs_ast, lineno, orig))
+
+        always_hdr = re.compile(r"^always(?:_ff)?\s*@\s*\((.+)\)")
         for lineno, code, orig in clean_lines:
             if not code:
                 continue
-            if re.match(r"^always(?:_ff)?\s*@\s*\(\s*posedge\b", code):
+            m_always = always_hdr.match(code)
+            if m_always and re.search(r"\bposedge\b", m_always.group(1)):
+                _flush_seq()
                 in_always = True
+                in_reset_branch = False
+                cond_chain = []
+                case_expr = None
+                async_reset_names = set()
+                for tok in re.findall(r"(?:posedge|negedge)\s+([a-zA-Z_][a-zA-Z0-9_]*)", m_always.group(1)):
+                    if tok.lower() not in {"clk", "clock", "clk_i", "ck"}:
+                        async_reset_names.add(tok)
                 continue
             if not in_always:
                 continue
-            if code.startswith("endmodule") or re.match(r"^always_comb\b", code):
+            if code.startswith("endmodule") or re.match(r"^always(?:_comb|_ff)?\b", code):
+                _flush_seq()
                 in_always = False
                 in_reset_branch = False
-                in_clock_branch = False
                 cond_chain = []
                 case_expr = None
                 continue
 
-            m_rst = re.match(r"^if\s*\(\s*[!~]\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*begin", code)
-            if m_rst:
-                rst_name = m_rst.group(1).lower()
-                if rst_name in {"rst_n", "rst_ni", "aresetn", "reset_n"} or rst_name.endswith("rst_n"):
+            core = _strip_begin(code)
+
+            m_if_nba = re.match(
+                r"^(?:end\s+)?if\s*\((.+)\)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*<=\s*(.+?)\s*;\s*$",
+                code,
+            )
+            m_elif_nba = re.match(
+                r"^(?:end\s+)?else\s+if\s*\((.+)\)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*<=\s*(.+?)\s*;\s*$",
+                code,
+            )
+            m_else_nba = re.match(
+                r"^(?:end\s+)?else\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*<=\s*(.+?)\s*;\s*$",
+                code,
+            )
+            if m_if_nba:
+                cond_s, lhs, rhs_s = m_if_nba.groups()
+                if _is_reset_cond(cond_s):
                     in_reset_branch = True
-                    in_clock_branch = False
-                    continue
+                    _record_nba(lhs, rhs_s, lineno, orig, None)
+                    in_reset_branch = False
+                else:
+                    cond_ast = VerilogExprParser(cond_s, params).parse()
+                    _record_nba(lhs, rhs_s, lineno, orig, cond_ast)
+                continue
+            if m_elif_nba:
+                cond_s, lhs, rhs_s = m_elif_nba.groups()
+                in_reset_branch = False
+                cond_ast = VerilogExprParser(cond_s, params).parse()
+                _record_nba(lhs, rhs_s, lineno, orig, cond_ast)
+                continue
+            if m_else_nba:
+                lhs, rhs_s = m_else_nba.groups()
+                in_reset_branch = False
+                _record_nba(lhs, rhs_s, lineno, orig, ConstNode(1, 1))
+                continue
+
+            m_if = re.match(r"^(?:end\s+)?if\s*\((.+)\)$", core)
+            if m_if:
+                cond_s = m_if.group(1)
+                if _is_reset_cond(cond_s):
+                    in_reset_branch = True
+                    cond_chain = []
+                else:
+                    in_reset_branch = False
+                    cond_chain = [VerilogExprParser(cond_s, params).parse()]
+                continue
+
+            m_elif = re.match(r"^(?:end\s+)?else\s+if\s*\((.+)\)$", core)
+            if m_elif:
+                in_reset_branch = False
+                cond_chain.append(VerilogExprParser(m_elif.group(1), params).parse())
+                continue
+
+            if re.match(r"^(?:end\s+)?else$", core):
+                in_reset_branch = False
+                cond_chain.append(ConstNode(1, 1))
+                continue
 
             if in_reset_branch and re.match(r"^end\s*else\s*if\s*\(\s*clr_i\s*\)\s*begin", code):
-                # Synchronous clear branch shares reset values
                 continue
 
-            if in_reset_branch and re.match(r"^end\s*else\s*begin", code):
-                in_reset_branch = False
-                in_clock_branch = True
+            m_case = re.match(r"^(?:unique\s+)?case[zx]?\s*\((.+)\)$", core)
+            if m_case and not in_reset_branch:
+                case_expr = VerilogExprParser(m_case.group(1), params).parse()
+                cond_chain = []
                 continue
 
-            if in_reset_branch:
-                m_nba = cls.NBA_RE.match(code)
-                if m_nba:
-                    lhs, rhs_s = m_nba.groups()
+            if code == "endcase":
+                case_expr = None
+                cond_chain = []
+                continue
+
+            if case_expr is not None and not in_reset_branch:
+                m_citem = re.match(
+                    r"^([^:]+):\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*<=\s*(.+?)\s*;\s*$", code
+                )
+                if m_citem:
+                    label_s, lhs, rhs_s = m_citem.groups()
                     if lhs in signals:
                         signals[lhs].kind = "state"
-                        node = VerilogExprParser(rhs_s, params).parse()
-                        if isinstance(node, ConstNode):
-                            reset_values[lhs] = node.value
+                        rhs_ast = VerilogExprParser(rhs_s, params).parse()
+                        if label_s.strip() == "default":
+                            c_node: Optional[ASTNode] = ConstNode(1, 1)
+                        else:
+                            lbl_ast = VerilogExprParser(label_s.strip(), params).parse()
+                            c_node = BinOpNode("==", case_expr, lbl_ast)
+                        branch_assignments.setdefault(lhs, []).append(
+                            (c_node, rhs_ast, lineno, orig)
+                        )
+                    continue
+
+            if code == "end":
+                if in_reset_branch:
+                    in_reset_branch = False
+                cond_chain = []
                 continue
 
-            if in_clock_branch:
-                # Support SystemVerilog `case (expr)` statements
-                m_case = re.match(r"^(?:unique\s+)?case[zx]?\s*\((.+)\)$", code)
-                if m_case:
-                    case_expr = VerilogExprParser(m_case.group(1), params).parse()
-                    cond_chain = []
-                    continue
+            m_nba = cls.NBA_RE.match(code)
+            if m_nba:
+                lhs, rhs_s = m_nba.groups()
+                active_cond = None if in_reset_branch else (cond_chain[-1] if cond_chain else None)
+                _record_nba(lhs, rhs_s, lineno, orig, active_cond)
 
-                if code == "endcase":
-                    case_expr = None
-                    cond_chain = []
-                    continue
-
-                if case_expr is not None:
-                    # Match single-line case item: `VAL: lhs <= rhs;` or `default: lhs <= rhs;`
-                    m_citem = re.match(r"^([^:]+):\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*<=\s*(.+?)\s*;\s*$", code)
-                    if m_citem:
-                        label_s, lhs, rhs_s = m_citem.groups()
-                        if lhs in signals:
-                            signals[lhs].kind = "state"
-                            rhs_ast = VerilogExprParser(rhs_s, params).parse()
-                            if label_s.strip() == "default":
-                                c_node: Optional[ASTNode] = ConstNode(1, 1)
-                            else:
-                                lbl_ast = VerilogExprParser(label_s.strip(), params).parse()
-                                c_node = BinOpNode("==", case_expr, lbl_ast)
-                            branch_assignments.setdefault(lhs, []).append(
-                                (c_node, rhs_ast, lineno, orig)
-                            )
-                        continue
-
-                m_if = re.match(r"^if\s*\((.+)\)\s*begin$", code)
-                if m_if:
-                    cond_ast = VerilogExprParser(m_if.group(1), params).parse()
-                    cond_chain = [cond_ast]
-                    continue
-
-                m_elif = re.match(r"^end\s*else\s*if\s*\((.+)\)\s*begin$", code)
-                if m_elif:
-                    cond_ast = VerilogExprParser(m_elif.group(1), params).parse()
-                    cond_chain.append(cond_ast)
-                    continue
-
-                if re.match(r"^end\s*else\s*begin$", code):
-                    cond_chain.append(ConstNode(1, 1))
-                    continue
-
-                if code == "end":
-                    cond_chain = []
-                    continue
-
-                m_nba = cls.NBA_RE.match(code)
-                if m_nba:
-                    lhs, rhs_s = m_nba.groups()
-                    if lhs not in signals:
-                        continue
-                    signals[lhs].kind = "state"
-                    rhs_ast = VerilogExprParser(rhs_s, params).parse()
-                    active_cond = cond_chain[-1] if cond_chain else None
-                    branch_assignments.setdefault(lhs, []).append(
-                        (active_cond, rhs_ast, lineno, orig)
-                    )
-
-        for lhs, branches in branch_assignments.items():
-            if len(branches) == 1 and branches[0][0] is None:
-                _, expr_ast, line0, snip0 = branches[0]
-                seq_updates[lhs] = SeqUpdateAST(
-                    lhs=lhs,
-                    expr=expr_ast,
-                    file=rel_file,
-                    line=line0,
-                    snippet=snip0,
-                    fanin=collect_fanin(expr_ast),
-                )
-                continue
-
-            folded: ASTNode = IdentNode(lhs)
-            first_line = branches[0][2]
-            snippets: List[str] = []
-            for cond_node, rhs_node, lno, snip in reversed(branches):
-                snippets.append(f"L{lno}: {snip}")
-                if cond_node is None or (
-                    isinstance(cond_node, ConstNode) and cond_node.value == 1
-                ):
-                    folded = rhs_node
-                else:
-                    folded = TernaryNode(cond_node, rhs_node, folded)
-
-            seq_updates[lhs] = SeqUpdateAST(
-                lhs=lhs,
-                expr=folded,
-                file=rel_file,
-                line=first_line,
-                snippet=" | ".join(reversed(snippets)),
-                fanin=collect_fanin(folded),
-            )
+        _flush_seq()
 
     @staticmethod
     def compile_ast_to_z3(

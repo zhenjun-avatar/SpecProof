@@ -31,6 +31,7 @@ class ClockTimingResult:
     local_clock: str = ""
     sampling_window: Dict[str, object] = field(default_factory=dict)
     sdf_correlation: Dict[str, object] = field(default_factory=dict)
+    dynamic_timing_proof: Dict[str, object] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -46,6 +47,7 @@ class ClockTimingResult:
             "local_clock": self.local_clock,
             "sampling_window": self.sampling_window,
             "sdf_correlation": self.sdf_correlation,
+            "dynamic_timing_proof": self.dynamic_timing_proof,
         }
 
 
@@ -160,6 +162,11 @@ class ClockTimingDiagnoser:
         sdf_checks: Optional[List[Dict[str, object]]] = None,
         broken_cell_path: str = "",
         clock_domains: Optional[List[str]] = None,
+        sdf_path: Optional[Path] = None,
+        data_signals: Optional[List[str]] = None,
+        reset_signal: str = "",
+        prev_clock_net: str = "",
+        prev_cell_path: str = "",
     ) -> ClockTimingResult:
         profiles = load_layer2_profiles()
         timing = profiles.get("timing_models.json", {})
@@ -244,6 +251,58 @@ class ClockTimingDiagnoser:
                 sampling_window=sampling_window,
                 sdf_correlation=sdf_corr,
             )
+
+        # Self-developed COI Dynamic Timing Proof (zero external EDA dependency):
+        # Correlates IEEE 1497 SDF delays/checks with observed VCD pin toggles in sampling_window.
+        dyn_proof_dict: Dict[str, object] = {}
+        if sdf_present and sdf_path is not None and Path(sdf_path).exists():
+            from engine.atpg.coi_dynamic_timing import COIDynamicTimingEngine
+
+            dyn_proof = COIDynamicTimingEngine.analyze(
+                sdf_path=Path(sdf_path),
+                vcd_path=vcd_path,
+                broken_cell_path=broken_cell_path,
+                clock_net=local_clock,
+                data_signals=list(data_signals or []),
+                reset_signal=reset_signal,
+                prev_clock_net=prev_clock_net,
+                prev_cell_path=prev_cell_path,
+                sampling_window=sampling_window,
+                static_sta_violations=violations,
+            )
+            dyn_proof_dict = dyn_proof.to_dict()
+            if dyn_proof.proven:
+                return ClockTimingResult(
+                    detected=True,
+                    fault_kind=dyn_proof.violation_kind,
+                    clock_net=local_clock,
+                    fail_cycle=fail_cycle,
+                    requires_sdf=True,
+                    status="LOCAL_CAUSE_PROVEN",
+                    detail=dyn_proof.evidence_summary,
+                    events=violations or dyn_proof.evaluated_checks,
+                    timescale=timescale,
+                    local_clock=local_clock,
+                    sampling_window=sampling_window,
+                    sdf_correlation=sdf_corr,
+                    dynamic_timing_proof=dyn_proof_dict,
+                )
+            if dyn_proof.rejected_static_false_alarms:
+                return ClockTimingResult(
+                    detected=False,
+                    fault_kind="",
+                    clock_net=local_clock,
+                    fail_cycle=fail_cycle,
+                    requires_sdf=False,
+                    status="NO_FAILURE_DETECTED",
+                    detail=dyn_proof.evidence_summary,
+                    events=events,
+                    timescale=timescale,
+                    local_clock=local_clock,
+                    sampling_window=sampling_window,
+                    sdf_correlation=sdf_corr,
+                    dynamic_timing_proof=dyn_proof_dict,
+                )
 
         if fail_cycle < 0 or fail_cycle >= len(val_snaps) or not local_clock:
             return ClockTimingResult(

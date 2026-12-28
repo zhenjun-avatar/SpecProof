@@ -156,6 +156,10 @@ class CanonicalScanCell:
     next_state_priority: List[str] = field(default_factory=list)
     has_preceding_lockup_latch: bool = False
     preceding_lockup_inst: str = ""
+    d_expr_override: str = ""
+    mbff_group_id: str = ""
+    mbff_bit_index: int = 0
+    mbff_width: int = 1
 
     def to_dict(self) -> dict:
         d: Dict[str, object] = {
@@ -190,6 +194,10 @@ class CanonicalScanCell:
             d["isolation_clamp_val"] = self.isolation_clamp_val
         if self.next_state_priority:
             d["next_state_priority"] = list(self.next_state_priority)
+        if self.mbff_group_id:
+            d["mbff_group_id"] = self.mbff_group_id
+            d["mbff_bit_index"] = int(self.mbff_bit_index)
+            d["mbff_width"] = int(self.mbff_width)
         return d
 
 
@@ -313,19 +321,33 @@ class TimelineIR:
 
     def build_pattern_expectations(self, scan_chains: Dict[str, CanonicalScanChain]) -> None:
         self.expected_capture_by_pattern.clear()
+        port_to_chain = {
+            ch.scan_out_port: cid
+            for cid, ch in scan_chains.items()
+            if ch.scan_out_port and ch.scan_out_port != "UNKNOWN"
+        }
         for pat in self.patterns:
-            for cid, vec in pat.expected_unload_vectors.items():
-                if cid in scan_chains:
-                    chain = scan_chains[cid]
-                    for idx, ch in enumerate(vec):
-                        if idx < len(chain.cells) and ch in ("L", "H", "0", "1"):
-                            raw_b = 1 if ch in ("H", "1") else 0
-                            if chain.cells[idx].polarity == "!":
-                                raw_b ^= 1
-                            self.expected_capture_by_pattern[(pat.pattern_id, cid, idx)] = raw_b
-                            # Also index under base pattern name without `_call<N>` suffix
-                            base_pat = pat.pattern_id.split("_call")[0]
-                            self.expected_capture_by_pattern[(base_pat, cid, idx)] = raw_b
+            for key, vec in pat.expected_unload_vectors.items():
+                cid = key if key in scan_chains else port_to_chain.get(key, "")
+                if cid not in scan_chains:
+                    continue
+                chain = scan_chains[cid]
+                n_cells = len(chain.cells)
+                for shift_cyc, chv in enumerate(vec):
+                    if chv not in ("L", "H", "0", "1"):
+                        continue
+                    # STIL unload streams are shift-cycle ordered: cycle 0 is the
+                    # first bit leaving ScanOut, which is cell index `n-1`.
+                    cell_idx = n_cells - 1 - shift_cyc
+                    if not (0 <= cell_idx < n_cells):
+                        continue
+                    raw_b = 1 if chv in ("H", "1") else 0
+                    if chain.cells[cell_idx].polarity == "!":
+                        raw_b ^= 1
+                    self.expected_capture_by_pattern[(pat.pattern_id, cid, cell_idx)] = raw_b
+                    # Also index under base pattern name without `_call<N>` suffix
+                    base_pat = pat.pattern_id.split("_call")[0]
+                    self.expected_capture_by_pattern[(base_pat, cid, cell_idx)] = raw_b
 
     def expected_phase_at(self, local_t: int) -> str:
         return self.expected_phase_by_cycle.get(self.cycle_offset + local_t, "SHIFT_LOAD_UNLOAD")
@@ -396,7 +418,11 @@ class TimelineIR:
 
         phase_by_cycle = procedure.get("phase_by_cycle")
         phase_schedule = procedure.get("phase_schedule")
-        capture_count = int(procedure.get("capture_cycle_count", 1) or 1)
+        capture_count = int(
+            procedure.get("capture_cycle_count")
+            or procedure.get("capture_pulse_count")
+            or 1
+        )
         source = "CHAIN_LENGTH_ALIGNMENT"
 
         assigned: Dict[int, str] = {}
@@ -419,8 +445,40 @@ class TimelineIR:
             stil_has_capture = any(
                 getattr(p, "phase", "") == "CAPTURE_STROBE" for p in (patterns or [])
             )
+            pipe_lat = int(procedure.get("edt_pipeline_latency", 0) or 0)
+            n_shift_eff = n_shift + pipe_lat
+            pat_list = [p for p in (patterns or []) if getattr(p, "pattern_id", "")]
+            overlapped = bool(procedure.get("overlapped_load_unload", False))
+            k_cap = max(1, capture_count)
+            non_ov_span = (
+                len(pat_list) * (2 * n_shift_eff + k_cap) if n_shift_eff > 0 else 0
+            )
             full_scan = n_shift > 0 and horizon >= (2 * n_shift + 1)
-            if full_scan:
+            if (
+                len(pat_list) > 1
+                and not overlapped
+                and n_shift_eff > 0
+                and horizon >= non_ov_span
+            ):
+                # PatternForge / production TBs emit LOAD -> CAPTURE(K) -> UNLOAD per pattern.
+                # Treating the whole dump as one LOAD/CAPTURE/UNLOAD window mislabels later
+                # capture pulses as shift cycles and fabricates shift-invariant failures.
+                source = "NON_OVERLAPPED_MULTI_PATTERN_SCHEDULE"
+                cursor = 0
+                for _pat in pat_list:
+                    for _ in range(n_shift_eff):
+                        if cursor < horizon:
+                            assigned[cursor] = "SHIFT_LOAD_UNLOAD"
+                            cursor += 1
+                    for _ in range(k_cap):
+                        if cursor < horizon:
+                            assigned[cursor] = "CAPTURE_STROBE"
+                            cursor += 1
+                    for _ in range(n_shift_eff):
+                        if cursor < horizon:
+                            assigned[cursor] = "SHIFT_LOAD_UNLOAD"
+                            cursor += 1
+            elif full_scan:
                 extra = horizon - (2 * n_shift)
                 if 1 <= extra <= 8:
                     capture_count = extra

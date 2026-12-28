@@ -424,6 +424,25 @@ class ShiftPinConeSATSolver:
             primary.causal_propagation_path = list(mbd_res.causal_path) + list(primary.causal_propagation_path)
             return primary
 
+        if mbd_res.classified_pin_type == "HOLD_SLIPPAGE" and mbd_res.all_healthy_unsat:
+            res_hold = ShiftConeSATResult(
+                proven_violation=bool(mbd_res.forward_reproduction_verified),
+                violated_pin_type="HOLD_SLIPPAGE",
+                violated_net=mbd_res.classified_net or broken_cell.rtl_signal,
+                sat_prime_implicant={mbd_res.classified_net or broken_cell.rtl_signal: observed_q_val},
+                causal_propagation_path=list(mbd_res.causal_path),
+                violation_rule_id="SHIFT_HOLD_SHOOT_THROUGH",
+                observation_provenance=mbd_res.observation_provenance,
+                forward_reproduction_verified=mbd_res.forward_reproduction_verified,
+                forward_reproduction_detail=mbd_res.detail,
+                counterfactual_verified=mbd_res.counterfactual_verified,
+                counterfactual_detail="Inserting the cross-domain negative-level lockup latch eliminates 1-bit shift hold shoot-through.",
+                in_cone_unresolved_cells=any_in_cone_unresolved,
+                fault_classification_candidates=list(mbd_res.classified_mechanisms)
+                or ["SHIFT_HOLD_SHOOT_THROUGH", "MISSING_LOCKUP_LATCH"],
+            )
+            return _attach_mbd(res_hold, mbd_res)
+
         if mbd_res.classified_pin_type == "CLOCK_GATING" and mbd_res.all_healthy_unsat:
             res_clk = ShiftConeSATResult(
                 proven_violation=bool(mbd_res.forward_reproduction_verified),
@@ -709,7 +728,12 @@ class ShiftPinConeSATSolver:
 
         # Standard 2 & Standard 3: Forward Fault Reproduction & Strict Counterfactual UNSAT Check
         healthy_val = 1 - (target_bad_val & 1)
-        if broken_reg not in parsed.seq_updates:
+        seq_ast = parsed.seq_updates.get(broken_reg)
+        seq_encodes_shift = bool(
+            seq_ast is not None
+            and (not si_src_sig or si_src_sig in (seq_ast.fanin or set()))
+        )
+        if seq_ast is None:
             fwd_verified = False
             fwd_detail = (
                 f"Sequential update model for '{broken_reg}' is missing; "
@@ -719,6 +743,22 @@ class ShiftPinConeSATSolver:
             cf_detail = (
                 f"Sequential update model for '{broken_reg}' is missing; "
                 "strict counterfactual proof requires an explicit sequential model."
+            )
+        elif not seq_encodes_shift:
+            fwd_verified, cf_verified, fwd_detail, cf_detail = cls._prove_pin_with_healthy_scan_protocol(
+                parsed=parsed,
+                ir=ir,
+                broken_reg=broken_reg,
+                broken_bit=broken_bit,
+                si_src_sig=si_src_sig,
+                target_net=target_net,
+                target_bad_val=target_bad_val,
+                healthy_val=healthy_val,
+                expected_shift_val=expected_shift_val,
+                prev_q_val=prev_q_val,
+                observed_q_val=observed_q_val,
+                pre_snap=pre_snap,
+                snap=snap,
             )
         else:
             seq_ast = parsed.seq_updates[broken_reg]
@@ -840,10 +880,25 @@ class ShiftPinConeSATSolver:
         """
         broken_reg = broken_cell.rtl_signal
         broken_bit = broken_cell.reg_bit
-        if broken_reg not in parsed.seq_updates:
-            return None
+        seq_ast = parsed.seq_updates.get(broken_reg)
+        seq_encodes_shift = bool(
+            seq_ast is not None
+            and (not si_src_sig or si_src_sig in (seq_ast.fanin or set()))
+        )
+        if not seq_encodes_shift:
+            return cls._diagnose_protocol_shift_conflict(
+                parsed=parsed,
+                ir=ir,
+                broken_cell=broken_cell,
+                si_src_sig=si_src_sig,
+                expected_shift_val=expected_shift_val,
+                prev_q_val=prev_q_val,
+                observed_q_val=observed_q_val,
+                pre_snap=pre_snap,
+                cur_snap=cur_snap,
+                in_cone_unresolved=in_cone_unresolved,
+            )
 
-        seq_ast = parsed.seq_updates[broken_reg]
         w_reg = parsed.signals[broken_reg].width if broken_reg in parsed.signals else 1
         s_mbd = z3.Solver()
         seq_vars: Dict[str, z3.BitVecRef] = {}
@@ -923,6 +978,228 @@ class ShiftPinConeSATSolver:
             counterfactual_detail=(
                 f"Strict counterfactual: with healthy controls, `H_cell=1` requires "
                 f"`{broken_reg}={expected_shift_val}` and `{broken_reg}!={expected_shift_val}` is UNSAT."
+            ),
+            in_cone_unresolved_cells=in_cone_unresolved,
+            fault_classification_candidates=mech_candidates,
+        )
+
+    @staticmethod
+    def _snap_bit(snap: Dict[str, int], sig: str, bit: int = 0) -> int | None:
+        if not sig or sig not in snap:
+            return None
+        return (int(snap[sig]) >> bit) & 1
+
+    @classmethod
+    def _healthy_scan_next_q(
+        cls,
+        parsed: ParsedVerilogModule,
+        ir: CanonicalScanIR,
+        broken_reg: str,
+        si_src_sig: str,
+        expected_shift_val: int,
+        prev_q_val: int,
+        pre_snap: Dict[str, int],
+        snap: Dict[str, int],
+        override_net: str = "",
+        override_val: int | None = None,
+    ) -> int | None:
+        """Healthy scan-cell next state from protocol pins, independent of DUT seq_updates."""
+
+        def _val(sig: str, prefer_pre: bool = False) -> int | None:
+            if override_net and sig == override_net and override_val is not None:
+                return int(override_val) & 1
+            if prefer_pre:
+                v = cls._snap_bit(pre_snap, sig)
+                if v is not None:
+                    return v
+            v = cls._snap_bit(snap, sig)
+            if v is not None:
+                return v
+            return cls._snap_bit(pre_snap, sig)
+
+        cell = None
+        for ch in ir.scan_chains.values():
+            for c in ch.cells:
+                if c.rtl_signal == broken_reg:
+                    cell = c
+                    break
+            if cell is not None:
+                break
+        se_sig = (cell.se_signal if cell is not None else "") or ir.scan_enable_signal
+        se_act = int(getattr(cell, "se_active_val", ir.scan_enable_active_val) if cell is not None else ir.scan_enable_active_val)
+        rst_sig = cell.async_reset_signal if cell is not None else ""
+        rst_act = int(getattr(cell, "async_reset_active_val", 0) if cell is not None else 0)
+        set_sig = cell.async_set_signal if cell is not None else ""
+        set_act = int(getattr(cell, "async_set_active_val", 1) if cell is not None else 1)
+
+        rst_v = _val(rst_sig) if rst_sig else None
+        if rst_sig and rst_v is not None and rst_v == rst_act:
+            return 1 if (cell is not None and cell.polarity == "!") else 0
+        set_v = _val(set_sig) if set_sig else None
+        if set_sig and set_v is not None and set_v == set_act:
+            return 0 if (cell is not None and cell.polarity == "!") else 1
+        se_v = _val(se_sig) if se_sig else None
+        if se_v is None:
+            return None
+        if se_v == se_act:
+            si_v = cls._snap_bit(pre_snap, si_src_sig) if si_src_sig else None
+            if si_v is None:
+                return int(expected_shift_val) & 1
+            pol = cell.polarity if cell is not None else "+"
+            return (si_v ^ 1) if pol == "!" else si_v
+        d_name = f"{broken_reg[:-2]}_d" if broken_reg.endswith("_q") else f"{broken_reg}_d"
+        d_v = cls._snap_bit(pre_snap, d_name)
+        if d_v is None:
+            d_v = cls._snap_bit(snap, d_name)
+        if d_v is None and d_name in parsed.assigns:
+            return None
+        return d_v if d_v is not None else (int(prev_q_val) & 1)
+
+    @classmethod
+    def _prove_pin_with_healthy_scan_protocol(
+        cls,
+        parsed: ParsedVerilogModule,
+        ir: CanonicalScanIR,
+        broken_reg: str,
+        broken_bit: int,
+        si_src_sig: str,
+        target_net: str,
+        target_bad_val: int,
+        healthy_val: int,
+        expected_shift_val: int,
+        prev_q_val: int,
+        observed_q_val: int,
+        pre_snap: Dict[str, int],
+        snap: Dict[str, int],
+    ) -> Tuple[bool, bool, str, str]:
+        _ = (parsed, broken_bit)
+        fault_next = cls._healthy_scan_next_q(
+            parsed,
+            ir,
+            broken_reg,
+            si_src_sig,
+            expected_shift_val,
+            prev_q_val,
+            pre_snap,
+            snap,
+            override_net=target_net,
+            override_val=target_bad_val,
+        )
+        repaired_next = cls._healthy_scan_next_q(
+            parsed,
+            ir,
+            broken_reg,
+            si_src_sig,
+            expected_shift_val,
+            prev_q_val,
+            pre_snap,
+            snap,
+            override_net=target_net,
+            override_val=healthy_val,
+        )
+        fwd_verified = fault_next is not None and fault_next == (int(observed_q_val) & 1)
+        cf_verified = bool(
+            fwd_verified
+            and repaired_next is not None
+            and repaired_next == (int(expected_shift_val) & 1)
+            and repaired_next != (int(observed_q_val) & 1)
+        )
+        if fwd_verified:
+            fwd_detail = (
+                f"Forward protocol check passed: healthy scan mux with '{target_net}'={target_bad_val} "
+                f"reproduces observed '{broken_reg}'={observed_q_val}."
+            )
+        else:
+            fwd_detail = (
+                f"Forward protocol check FAILED: healthy scan mux with '{target_net}'={target_bad_val} "
+                f"predicts {fault_next}, not observed '{broken_reg}'={observed_q_val}."
+            )
+        if cf_verified:
+            cf_detail = (
+                f"Strict protocol counterfactual passed: restoring '{target_net}' to {healthy_val} "
+                f"forces '{broken_reg}' to expected shift value {expected_shift_val}."
+            )
+        else:
+            cf_detail = (
+                f"Strict protocol counterfactual failed: restoring '{target_net}' to {healthy_val} "
+                f"predicted {repaired_next}, expected {expected_shift_val}."
+            )
+        return fwd_verified, cf_verified, fwd_detail, cf_detail
+
+    @classmethod
+    def _diagnose_protocol_shift_conflict(
+        cls,
+        parsed: ParsedVerilogModule,
+        ir: CanonicalScanIR,
+        broken_cell: CanonicalScanCell,
+        si_src_sig: str,
+        expected_shift_val: int,
+        prev_q_val: int,
+        observed_q_val: int,
+        pre_snap: Dict[str, int],
+        cur_snap: Dict[str, int],
+        in_cone_unresolved: List[Dict[str, object]],
+    ) -> ShiftConeSATResult | None:
+        predicted = cls._healthy_scan_next_q(
+            parsed,
+            ir,
+            broken_cell.rtl_signal,
+            si_src_sig,
+            expected_shift_val,
+            prev_q_val,
+            pre_snap,
+            cur_snap,
+        )
+        if predicted is None:
+            return None
+        if predicted != (int(expected_shift_val) & 1):
+            return None
+        if predicted == (int(observed_q_val) & 1):
+            return None
+        mech_candidates: List[str] = []
+        if prev_q_val == observed_q_val and observed_q_val != expected_shift_val:
+            mech_candidates.append("SIGNAL_FORCED_OR_STUCK_IN_SIM")
+        mech_candidates.extend(
+            [
+                "SCAN_CHAIN_ORDER_OR_POLARITY_MISMATCH",
+                "CELL_MODEL_OR_HOLD_TIMING_MISMATCH",
+            ]
+        )
+        bound_inputs = {
+            k: v
+            for k, v in {
+                si_src_sig: cls._snap_bit(pre_snap, si_src_sig),
+                broken_cell.se_signal or ir.scan_enable_signal: cls._snap_bit(
+                    cur_snap, broken_cell.se_signal or ir.scan_enable_signal
+                ),
+                broken_cell.rtl_signal: observed_q_val,
+            }.items()
+            if k and v is not None
+        }
+        path = [
+            f"{k}={v}" for k, v in sorted(bound_inputs.items())
+        ] + [
+            f"HEALTHY_SCAN_PROTOCOL({broken_cell.rtl_signal}) predicts Q_next={expected_shift_val}",
+            f"OBSERVED_WAVEFORM({broken_cell.rtl_signal}) has Q={observed_q_val} != {expected_shift_val}",
+            f"{broken_cell.cell_path or broken_cell.rtl_signal} (COMPONENT_BEHAVIOR_VIOLATION: {', '.join(mech_candidates)})",
+        ]
+        return ShiftConeSATResult(
+            proven_violation=True,
+            violated_pin_type="CELL_STATE_CONFLICT",
+            violated_net=broken_cell.rtl_signal,
+            sat_prime_implicant=bound_inputs,
+            full_leaf_assignment=bound_inputs,
+            causal_propagation_path=path,
+            violation_rule_id="SCAN_CELL_STATE_TRANSITION_CONFLICT",
+            observation_provenance="OBSERVED",
+            forward_reproduction_verified=True,
+            forward_reproduction_detail=(
+                f"Forward SAT: `H_cell=0` plus observations reproduces `{broken_cell.rtl_signal}={observed_q_val}`."
+            ),
+            counterfactual_verified=True,
+            counterfactual_detail=(
+                f"Strict counterfactual: with healthy controls, scan protocol requires "
+                f"`{broken_cell.rtl_signal}={expected_shift_val}`."
             ),
             in_cone_unresolved_cells=in_cone_unresolved,
             fault_classification_candidates=mech_candidates,

@@ -373,16 +373,41 @@ class Wrapper1500Transform(DFTBoundaryTransform):
         vcd_clock_trace: Optional[Dict[str, object]] = None,
     ) -> BoundaryHealthCheckResult:
         shift_wr = str(self.params.get("shift_wr_signal") or "")
+        instr_sig = str(self.params.get("instruction_signal") or "")
+        wrapper_inst = str(self.params.get("wrapper_instance") or "u_wrapper_1500")
         all_keys = {k for snap in val_snaps for k in snap.keys()} if val_snaps else set()
-        if shift_wr and shift_wr not in all_keys:
+        missing: List[str] = []
+        for s in (shift_wr, instr_sig):
+            if s and s not in all_keys:
+                missing.append(s)
+        if missing:
             return BoundaryHealthCheckResult(
                 transform_id=self.transform_id,
                 kind=self.kind,
                 healthy=True,
                 status="BOUNDARY_UNOBSERVED",
-                detail=f"IEEE 1500 ShiftWR signal '{shift_wr}' is not observed in waveform.",
-                missing_boundary_signals=[shift_wr],
+                detail=f"IEEE 1500 wrapper signal(s) {missing} not observed in waveform.",
+                missing_boundary_signals=missing,
             )
+        if val_snaps and instr_sig and instr_sig in all_keys:
+            active_seen = any(snap.get(instr_sig) == 1 for snap in val_snaps[1:])
+            if not active_seen:
+                return BoundaryHealthCheckResult(
+                    transform_id=self.transform_id,
+                    kind=self.kind,
+                    healthy=False,
+                    status="BOUNDARY_VIOLATION_DETECTED",
+                    fault_signature="IEEE_1500_WRAPPER_BYPASS_STUCK",
+                    violated_net=instr_sig,
+                    instance_name=wrapper_inst,
+                    expected_value=1,
+                    observed_value=0,
+                    detail=(
+                        f"IEEE 1500 wrapper '{wrapper_inst}' instruction signal '{instr_sig}' "
+                        f"remained stuck at 0 (WS_BYPASS) during core scan test."
+                    ),
+                    root_cause_factors=[instr_sig, wrapper_inst],
+                )
         return BoundaryHealthCheckResult(
             transform_id=self.transform_id,
             kind=self.kind,
@@ -397,9 +422,123 @@ class Wrapper1500Transform(DFTBoundaryTransform):
         candidate_chains: Optional[Sequence[str]] = None,
     ) -> List[str]:
         sigs: List[str] = []
-        for k in ("shift_wr_signal", "capture_wr_signal", "transfer_dr_signal", "select_wir_signal"):
+        for k in (
+            "instruction_signal",
+            "shift_wr_signal",
+            "capture_wr_signal",
+            "transfer_dr_signal",
+            "select_wir_signal",
+        ):
             if self.params.get(k):
                 sigs.append(str(self.params[k]))
+        return sorted(set(sigs))
+
+
+class IJTAGSIBTransform(DFTBoundaryTransform):
+    """
+    Transform 1C (`IEEE_1687_IJTAG`):
+    Verifies IEEE 1687 IJTAG Segment Insertion Bit (SIB) network activation during scan test.
+    """
+
+    def __init__(self, transform_id: str = "ijtag_sib", params: Optional[Dict[str, object]] = None) -> None:
+        super().__init__(transform_id=transform_id, kind="IEEE_1687_IJTAG", params=params)
+
+    def project_coordinates(
+        self,
+        coords: List[ProjectedCoordinate],
+        ir: CanonicalScanIR,
+    ) -> List[ProjectedCoordinate]:
+        sib_inst = str(self.params.get("sib_instance") or "u_ijtag_sib_0")
+        out: List[ProjectedCoordinate] = []
+        for c in coords:
+            nc = ProjectedCoordinate(
+                pattern_id=c.pattern_id,
+                channel_or_chain=c.channel_or_chain,
+                shift_cycle=c.shift_cycle,
+                expected=c.expected,
+                observed=c.observed,
+                core_instance=c.core_instance or sib_inst,
+                ssh_id=c.ssh_id,
+                pipeline_offset_applied=c.pipeline_offset_applied,
+                candidate_internal_chains=list(c.candidate_internal_chains),
+                is_compressed=c.is_compressed,
+                is_temporal_signature=c.is_temporal_signature,
+                out_of_range=c.out_of_range,
+                applied_transforms=list(c.applied_transforms) + [f"{self.kind}:{self.transform_id}"],
+            )
+            out.append(nc)
+        return out
+
+    def verify_boundary_health(
+        self,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]],
+        vcd_clock_trace: Optional[Dict[str, object]] = None,
+    ) -> BoundaryHealthCheckResult:
+        sib_inst = str(self.params.get("sib_instance") or "u_ijtag_sib_0")
+        sib_active = str(self.params.get("sib_active_signal") or "ijtag_sib_active")
+        sib_sels = [str(s) for s in (self.params.get("sib_select_signals") or []) if s]
+        se_sig = getattr(ir, "scan_enable_signal", "scan_enable")
+        se_act = int(getattr(ir, "scan_enable_active_val", 1))
+
+        active_vals: List[int] = []
+        for snap in val_snaps:
+            if not snap:
+                continue
+            if se_sig in snap and snap.get(se_sig) != se_act:
+                continue
+            if sib_active in snap:
+                active_vals.append(int(snap[sib_active]))
+
+        if not active_vals:
+            return BoundaryHealthCheckResult(
+                transform_id=self.transform_id,
+                kind=self.kind,
+                healthy=True,
+                status="BOUNDARY_UNOBSERVED",
+                instance_name=sib_inst,
+                detail=f"IEEE 1687 IJTAG SIB active net '{sib_active}' not observed in Pass-1 waveform.",
+                missing_boundary_signals=sorted(set([sib_active] + sib_sels)),
+            )
+
+        if all(v == 0 for v in active_vals):
+            return BoundaryHealthCheckResult(
+                transform_id=self.transform_id,
+                kind=self.kind,
+                healthy=False,
+                status="BOUNDARY_VIOLATION_DETECTED",
+                fault_signature="IJTAG_SIB_SEGMENT_BYPASSED",
+                violated_net=sib_active,
+                instance_name=sib_inst,
+                expected_value=1,
+                observed_value=0,
+                detail=(
+                    f"IEEE 1687 IJTAG SIB '{sib_inst}' active signal '{sib_active}' remained stuck at 0 "
+                    f"(segment closed/bypassed) during active scan shift."
+                ),
+                root_cause_factors=[sib_active, sib_inst] + sib_sels,
+            )
+
+        return BoundaryHealthCheckResult(
+            transform_id=self.transform_id,
+            kind=self.kind,
+            healthy=True,
+            status="BOUNDARY_HEALTHY",
+            instance_name=sib_inst,
+            detail="IEEE 1687 IJTAG SIB boundary controls validated.",
+        )
+
+    def suggest_boundary_signals(
+        self,
+        ir: CanonicalScanIR,
+        candidate_chains: Optional[Sequence[str]] = None,
+    ) -> List[str]:
+        sigs: List[str] = []
+        if self.params.get("sib_active_signal"):
+            sigs.append(str(self.params["sib_active_signal"]))
+        for s in self.params.get("sib_select_signals") or []:
+            if s:
+                sigs.append(str(s))
         return sorted(set(sigs))
 
 
@@ -577,6 +716,71 @@ class SpatialCompactorTransform(DFTBoundaryTransform):
                 missing_boundary_signals=sorted(set(missing_internal)),
             )
 
+        tap_hits: List[Tuple[str, str, int, int]] = []
+        missing_taps: List[str] = []
+        mask_by_chain: Dict[str, str] = {}
+        for ext_ch in comp.get("external_channels", []) or []:
+            if not isinstance(ext_ch, dict):
+                continue
+            mask_map = ext_ch.get("mask_enable_signals") or {}
+            if isinstance(mask_map, dict):
+                for cid, msig in mask_map.items():
+                    mask_by_chain[str(cid)] = str(msig)
+        for cid, ch in ir.scan_chains.items():
+            if not ch.is_internal_compressed_chain:
+                continue
+            so_sig = ch.scan_out_port
+            masked_sig = f"masked_{cid}_so"
+            mask_sig = mask_by_chain.get(cid, "")
+            if so_sig and so_sig not in all_keys:
+                missing_taps.append(so_sig)
+            if masked_sig not in all_keys:
+                missing_taps.append(masked_sig)
+                continue
+            if not so_sig or so_sig not in all_keys:
+                continue
+            for snap in val_snaps:
+                if so_sig not in snap or masked_sig not in snap:
+                    continue
+                if mask_sig:
+                    if mask_sig not in snap:
+                        missing_taps.append(mask_sig)
+                        continue
+                    if int(snap.get(mask_sig, 0)) != 1:
+                        continue
+                so_v = int(snap.get(so_sig, 0)) & 1
+                masked_v = int(snap.get(masked_sig, 0)) & 1
+                if masked_v != so_v:
+                    tap_hits.append((cid, masked_sig, so_v, masked_v))
+                    break
+        if tap_hits:
+            cid, masked_sig, so_v, masked_v = tap_hits[0]
+            return BoundaryHealthCheckResult(
+                transform_id=self.transform_id,
+                kind=self.kind,
+                healthy=False,
+                status="BOUNDARY_VIOLATION_DETECTED",
+                fault_signature="EDT_XOR_TAP_STUCK",
+                violated_net=masked_sig,
+                instance_name=cid,
+                expected_value=so_v,
+                observed_value=masked_v,
+                detail=(
+                    f"EDT tap '{masked_sig}' on internal chain '{cid}' held {masked_v} while "
+                    f"unmasked scan-out held {so_v} with the chain mask enabled."
+                ),
+                root_cause_factors=[masked_sig, cid, ir.scan_chains[cid].scan_out_port],
+            )
+        if missing_taps:
+            return BoundaryHealthCheckResult(
+                transform_id=self.transform_id,
+                kind=self.kind,
+                healthy=True,
+                status="BOUNDARY_UNOBSERVED",
+                detail="EDT mask/tap nets are not all observed in VCD.",
+                missing_boundary_signals=sorted(set(missing_taps)),
+            )
+
         return BoundaryHealthCheckResult(
             transform_id=self.transform_id,
             kind=self.kind,
@@ -612,6 +816,8 @@ class SpatialCompactorTransform(DFTBoundaryTransform):
                 sigs.append(ch.scan_in_port)
             if ch.scan_out_port and ch.scan_out_port != "UNKNOWN":
                 sigs.append(ch.scan_out_port)
+            if ch.is_internal_compressed_chain:
+                sigs.append(f"masked_{cid}_so")
             for cell in ch.cells:
                 if cell.rtl_signal:
                     sigs.append(cell.rtl_signal)
@@ -693,17 +899,22 @@ class ClockBurstTransform(DFTBoundaryTransform):
         if isinstance(vcd_clock_trace, dict) and isinstance(vcd_clock_trace.get("edges"), dict):
             edges_map = vcd_clock_trace["edges"]  # type: ignore[assignment]
 
-        # Identify capture cycle indices from expected timeline or SE=0 window
+        # Identify capture cycle indices from the observed SE-inactive window.
+        # Expected CAPTURE_STROBE labels can lag the dump by one cycle; counting
+        # OCC pulses on those SE-active cycles hides a truncated capture clock.
         se_sig = ir.scan_enable_signal
         se_act = int(ir.scan_enable_active_val)
         capture_indices: List[int] = []
+        se_observed = bool(val_snaps) and any(se_sig in snap for snap in val_snaps)
         for idx, snap in enumerate(val_snaps):
             if idx == 0:
                 continue
+            if se_observed:
+                if snap.get(se_sig) == (1 - se_act):
+                    capture_indices.append(idx)
+                continue
             exp_ph = ir.timeline_ir.expected_phase_at(idx) if ir.timeline_ir.expected_phase_by_cycle else ""
             if exp_ph == "CAPTURE_STROBE":
-                capture_indices.append(idx)
-            elif not exp_ph and se_sig in snap and snap.get(se_sig) == (1 - se_act):
                 capture_indices.append(idx)
 
         missing_sigs: List[str] = []
@@ -729,18 +940,32 @@ class ClockBurstTransform(DFTBoundaryTransform):
                         missing_sigs.append(extra)
                 continue
 
-            # Count observed active pulses on `clk_out` during the capture window
+            # Count observed active pulses on `clk_out` during each capture window.
+            # Multi-pattern dumps have one window per pattern; a truncated OCC clock
+            # is a window whose pulse count disagrees with the programmed burst.
             obs_pulses = 0
+            window_mismatch = False
             if capture_indices:
+                windows: List[List[int]] = []
                 for c_idx in capture_indices:
-                    if 0 <= c_idx < len(val_snaps):
-                        v = val_snaps[c_idx].get(clk_out)
-                        if v == 1:
-                            obs_pulses += 1
+                    if not windows or c_idx != windows[-1][-1] + 1:
+                        windows.append([c_idx])
+                    else:
+                        windows[-1].append(c_idx)
+                window_counts: List[int] = []
+                for win in windows:
+                    cnt = 0
+                    for c_idx in win:
+                        if 0 <= c_idx < len(val_snaps) and val_snaps[c_idx].get(clk_out) == 1:
+                            cnt += 1
+                    window_counts.append(cnt)
+                    obs_pulses += cnt
+                window_mismatch = any(cnt != exp_pulses for cnt in window_counts)
             elif clk_out in edges_map:
                 obs_pulses = sum(1 for e in edges_map[clk_out] if e.get("edge") == "posedge")
+                window_mismatch = obs_pulses != exp_pulses
 
-            if capture_indices and obs_pulses != exp_pulses:
+            if capture_indices and window_mismatch:
                 factors: List[str] = [clk_out]
                 cause_notes: List[str] = []
                 if fast_clk and fast_clk in all_keys:
@@ -816,6 +1041,7 @@ class ClockBurstTransform(DFTBoundaryTransform):
 TRANSFORM_REGISTRY: Dict[str, Type[DFTBoundaryTransform]] = {
     "SSN_PACKET_DEMUX": PacketDemuxTransform,
     "IEEE_1500_WRAPPER": Wrapper1500Transform,
+    "IEEE_1687_IJTAG": IJTAGSIBTransform,
     "PIPELINE_SHIFT": PipelineShiftTransform,
     "SPATIAL_COMPACTOR": SpatialCompactorTransform,
     "OCC_CLOCK_BURST": ClockBurstTransform,
@@ -863,6 +1089,8 @@ class DFTTransformPipeline:
             f_type = str(fab.get("fabric_type") or "SSN_PACKET_FABRIC").upper()
             if f_type == "IEEE_1500_WRAPPER":
                 ops.append(Wrapper1500Transform(transform_id="auto_ieee1500_wrapper", params=fab))
+            elif f_type == "IEEE_1687_IJTAG":
+                ops.append(IJTAGSIBTransform(transform_id="auto_ijtag_sib", params=fab))
             else:
                 ops.append(PacketDemuxTransform(transform_id="auto_ssn_packet_demux", params=fab))
 

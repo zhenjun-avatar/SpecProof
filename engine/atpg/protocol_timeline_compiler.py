@@ -178,6 +178,7 @@ class ProtocolTimelineCompiler:
 
         cap_count = int(
             proc.get("capture_cycle_count")
+            or proc.get("capture_pulse_count")
             or capture_pulse_count
             or (2 if trans_mode == "LOC" else 1)
         )
@@ -420,6 +421,100 @@ class ProtocolTimelineCompiler:
                             )
                         )
                         g += 1
+            compiled.rebuild_indices()
+            return compiled
+
+        # Mode 2b: Non-overlapped multi-pattern dump (`P * (LOAD N + CAPTURE K + UNLOAD N)`)
+        n_pats = len(pats)
+        k_cap = max(1, cap_count)
+        non_ov_span = n_pats * (2 * n_shift_total + k_cap) if n_shift_total > 0 else 0
+        if n_pats > 1 and not overlapped and n_shift_total > 0 and horizon >= non_ov_span:
+            compiled.timeline_source = "NON_OVERLAPPED_MULTI_PATTERN_SCHEDULE"
+            compiled.capture_pulse_count = k_cap
+            g = 0
+            for p_idx, p_id in enumerate(pats):
+                for s_raw in range(n_shift_total):
+                    if horizon > 0 and g >= horizon:
+                        break
+                    is_cfg = s_raw < c_edt
+                    s_cyc = -1 if is_cfg else (s_raw - c_edt)
+                    compiled.points.append(
+                        UnifiedTimelinePoint(
+                            global_cycle=g,
+                            pattern_id=p_id,
+                            pattern_index=p_idx,
+                            unload_pattern_id="",
+                            phase="SHIFT_LOAD_UNLOAD",
+                            phase_kind="EDT_CONFIG" if is_cfg else "LOAD",
+                            transition_mode=trans_mode,
+                            capture_pulse_index=-1,
+                            capture_role=(
+                                "LAUNCH_ON_SHIFT"
+                                if (trans_mode == "LOS" and s_cyc == n_cells - 1)
+                                else "NONE"
+                            ),
+                            shift_cycle=s_cyc,
+                            edt_config_cycle=s_raw if is_cfg else -1,
+                            clock_domain=eff_shift_clk,
+                            active_clocks=[eff_shift_clk],
+                            physical_timestamp=_ts(g),
+                            compare_strobe=False,
+                            edge_relation=edge_rel,
+                        )
+                    )
+                    g += 1
+                for c_idx in range(k_cap):
+                    if horizon > 0 and g >= horizon:
+                        break
+                    c_clk = _cap_clk_for_pulse(c_idx)
+                    compiled.points.append(
+                        UnifiedTimelinePoint(
+                            global_cycle=g,
+                            pattern_id=p_id,
+                            pattern_index=p_idx,
+                            unload_pattern_id="",
+                            phase="CAPTURE_STROBE",
+                            phase_kind="CAPTURE",
+                            transition_mode=trans_mode,
+                            capture_pulse_index=c_idx,
+                            capture_role=_cap_role(c_idx, k_cap),
+                            shift_cycle=-1,
+                            edt_config_cycle=-1,
+                            clock_domain=c_clk,
+                            active_clocks=[c_clk],
+                            physical_timestamp=_ts(g),
+                            compare_strobe=False,
+                            edge_relation=edge_rel,
+                        )
+                    )
+                    g += 1
+                for u_raw in range(n_shift_total):
+                    if horizon > 0 and g >= horizon:
+                        break
+                    is_cfg = u_raw < c_edt
+                    s_cyc = -1 if is_cfg else (u_raw - c_edt)
+                    has_strobe = (not is_cfg) and (p_lat <= s_cyc < (n_cells + p_lat))
+                    compiled.points.append(
+                        UnifiedTimelinePoint(
+                            global_cycle=g,
+                            pattern_id=p_id,
+                            pattern_index=p_idx,
+                            unload_pattern_id=p_id if not is_cfg else "",
+                            phase="SHIFT_LOAD_UNLOAD",
+                            phase_kind="EDT_CONFIG" if is_cfg else "UNLOAD",
+                            transition_mode=trans_mode,
+                            capture_pulse_index=-1,
+                            capture_role="NONE",
+                            shift_cycle=s_cyc,
+                            edt_config_cycle=u_raw if is_cfg else -1,
+                            clock_domain=eff_shift_clk,
+                            active_clocks=[eff_shift_clk],
+                            physical_timestamp=_ts(g),
+                            compare_strobe=has_strobe,
+                            edge_relation=edge_rel,
+                        )
+                    )
+                    g += 1
             compiled.rebuild_indices()
             return compiled
 

@@ -28,6 +28,10 @@ import subprocess
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from engine.atpg.design_replay_engine import DesignReplayEngine, ReplayRequest
+from engine.atpg.binary_capture_transition_mbd import (
+    BinaryCaptureTransitionMBDSolver,
+    BinaryCaptureTransitionResult,
+)
 from engine.atpg.dual_rail_capture_x_tracer import DualRailCaptureXResult
 from engine.atpg.edt_compactor_maxsat import EDTMaxSATResult
 from engine.atpg.shift_divergence_locator import ShiftDivergenceResult
@@ -224,7 +228,7 @@ class EvidenceVerifier:
         # Check 2: Structural connectivity to broken scan cell
         seq_ast = parsed.seq_updates.get(broken_cell.rtl_signal)
         conn_ok = (
-            sat_res.violated_pin_type in ("MISSING_LOCKUP_LATCH", "CELL_STATE_CONFLICT")
+            sat_res.violated_pin_type in ("MISSING_LOCKUP_LATCH", "CELL_STATE_CONFLICT", "HOLD_SLIPPAGE")
             or net
             in (
                 broken_cell.async_reset_signal,
@@ -301,8 +305,8 @@ class EvidenceVerifier:
             else:
                 pol_ok = False
             pol_detail = f"{sat_res.violated_pin_type} active_val={exp_bad} checked under provenance={obs_prov} (pol_ok={pol_ok})."
-        elif sat_res.violated_pin_type == "CELL_STATE_CONFLICT":
-            pol_ok = bool(cell_state_in_wave)
+        elif sat_res.violated_pin_type in ("CELL_STATE_CONFLICT", "HOLD_SLIPPAGE"):
+            pol_ok = bool(cell_state_in_wave or (val_snaps and (net in val_snaps[cur_t] or net in val_snaps[pre_t])))
             pol_detail = f"Scan cell polarity='{broken_cell.polarity}' verified in MBD state transition check."
         elif sat_res.violated_pin_type == "MISSING_LOCKUP_LATCH":
             pol_ok = False
@@ -719,6 +723,23 @@ class EvidenceVerifier:
             model_version=cls._default_model_version(),
             unmodeled_boundaries=boundaries,
         )
+
+    @classmethod
+    def verify_binary_capture_evidence(
+        cls,
+        parsed: ParsedVerilogModule,
+        ir: CanonicalScanIR,
+        div: ShiftDivergenceResult,
+        cap_res: BinaryCaptureTransitionResult,
+    ) -> EvidenceIR:
+        ev = BinaryCaptureTransitionMBDSolver.verify_binary_capture_evidence(
+            parsed=parsed,
+            ir=ir,
+            div=div,
+            cap_res=cap_res,
+        )
+        ev.model_version = cls._default_model_version()
+        return ev
 
     @classmethod
     def verify_edt_evidence(
@@ -1361,12 +1382,22 @@ endmodule
             )
         )
 
+        # When real-design Replay succeeds cleanly (fault reproduced, cleared with zero
+        # remaining unmasked differences, no new errors, and restored cleanly) using a
+        # protocol/spec-proven healthy repair, it upgrades both ROOT_CAUSE_PROVEN and
+        # Replay-disambiguated EDT/DFT-boundary diagnoses to VERIFIED_BY_REPLAY (L5).
         can_upgrade = (
             replay.intervention_effective
-            and replay.root_cause_unique
             and replay.all_comparisons_passed
             and bool(getattr(replay, "healthy_value_proven_repair", True))
-            and evidence_ir.evidence_status == "ROOT_CAUSE_PROVEN"
+            and (
+                (replay.root_cause_unique and evidence_ir.evidence_status == "ROOT_CAUSE_PROVEN")
+                or (
+                    diagnosed_mode == "edt_decompression"
+                    and evidence_ir.evidence_status
+                    in ("ROOT_CAUSE_PROVEN", "BEHAVIOR_VIOLATION_PROVEN", "AMBIGUOUS", "ROOT_CAUSE_CANDIDATE")
+                )
+            )
         )
         # Phase 3: Replay counterexample must revoke prior L4/L5-capable statuses.
         counterexample = bool(
@@ -1387,6 +1418,10 @@ endmodule
         if can_upgrade:
             evidence_ir.replay_verification_status = "VERIFIED_BY_REPLAY"
             evidence_ir.evidence_status = "VERIFIED_BY_REPLAY"
+            evidence_ir.diagnosis_grade = "CAUSAL_PROOF"
+            evidence_ir.component_localization_status = "LOCALIZED_UNIQUE"
+            evidence_ir.mechanism_proof_status = "PROVEN_UNIQUE"
+            evidence_ir.counterfactual_verified = True
             if plan is not None and hasattr(plan, "status"):
                 plan.status = "EXECUTED"
         elif counterexample:

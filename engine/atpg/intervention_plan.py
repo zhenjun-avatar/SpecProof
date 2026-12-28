@@ -79,6 +79,7 @@ class InterventionPlan:
     masked_compare_keys: List[Tuple[str, str, int, int]] = field(default_factory=list)
     compare_point_proofs: List[ComparePointProof] = field(default_factory=list)
     causal_path: List[str] = field(default_factory=list)
+    dft_boundary_violation: Optional[Dict[str, object]] = None
     status: str = "DRAFT"  # DRAFT | READY | EXECUTED | REFUTED | INSUFFICIENT
     detail: str = ""
 
@@ -101,6 +102,7 @@ class InterventionPlan:
             "masked_compare_keys": [list(k) for k in self.masked_compare_keys],
             "compare_point_proofs": [p.to_dict() for p in self.compare_point_proofs],
             "causal_path": list(self.causal_path),
+            "dft_boundary_violation": dict(self.dft_boundary_violation) if self.dft_boundary_violation else None,
             "status": self.status,
             "detail": self.detail,
         }
@@ -136,6 +138,8 @@ def scan_unload_compare_scope(
         if not getattr(ch, "is_internal_compressed_chain", False)
     ]
     if not lengths:
+        lengths = [len(ch.cells) for ch in (scan_ir.scan_chains or {}).values()]
+    if not lengths:
         return 0
     return max(lengths) * n_pat
 
@@ -153,6 +157,7 @@ def build_intervention_plan_from_diagnosis(
     pattern_count: int = 1,
     tb_shift_length: Optional[int] = None,
     event_window: Tuple[int, int] = (-1, -1),
+    dft_boundary_violation: Optional[Dict[str, object]] = None,
 ) -> InterventionPlan:
     """Construct a READY plan when exogenous targets exist; else INSUFFICIENT."""
     cx = capture_x_analysis or {}
@@ -176,7 +181,11 @@ def build_intervention_plan_from_diagnosis(
                 origin_class = str(getattr(h, "origin_class", "") or "")
                 break
 
-    if diagnosed_mode == "capture_x_mismatch":
+    if dft_boundary_violation and dft_boundary_violation.get("violated_net"):
+        target_type = "DFT_BOUNDARY"
+        targets = [str(dft_boundary_violation.get("violated_net"))]
+        mechanism = str(dft_boundary_violation.get("kind") or "DFT_BOUNDARY")
+    elif diagnosed_mode == "capture_x_mismatch":
         target_type = "PRIMARY_INPUT"
         targets = list(roots)
         mechanism = origin_class or "PRIMARY_INPUT_X"
@@ -186,7 +195,7 @@ def build_intervention_plan_from_diagnosis(
         mechanism = "SHIFT_CONTROL"
     else:
         target_type = "EDT_MASK"
-        targets = list(roots)
+        targets = list(roots) or ([violated_net] if violated_net else [])
         mechanism = "EDT"
 
     scope = scan_unload_compare_scope(
@@ -217,6 +226,7 @@ def build_intervention_plan_from_diagnosis(
         expected_pattern_count=max(1, int(pattern_count or 1)),
         compare_point_proofs=proofs,
         causal_path=causal_path,
+        dft_boundary_violation=dict(dft_boundary_violation) if dft_boundary_violation else None,
         status=status,
         detail=detail,
     )

@@ -145,6 +145,7 @@ class _FrameModel:
         self.iso_net = getattr(broken_cell, "isolation_signal", "")
         self.ck_net = broken_cell.clock_domain or ir.shift_clock
         self.q_net = broken_cell.rtl_signal
+        self.d_net = ""
         self.rst_nets: Dict[str, int] = {}
         self.set_nets: Dict[str, int] = {}
         self.se_nets: Dict[str, int] = {}
@@ -160,6 +161,19 @@ class _FrameModel:
 
     def _width(self, sig: str) -> int:
         return self.parsed.signals[sig].width if sig in self.parsed.signals else 1
+
+    def _d_wire_name(self) -> str:
+        q_sig = self.q_net
+        if q_sig.endswith("_q"):
+            return f"{q_sig[:-2]}_d"
+        return f"{q_sig}_d" if q_sig else ""
+
+    def _is_scan_cell_reg(self) -> bool:
+        return any(
+            c.rtl_signal == self.q_net
+            for ch in self.ir.scan_chains.values()
+            for c in ch.cells
+        )
 
     def _collect_cone(self, root: str, depth: int, ordered: List[str], visited: Set[str]) -> None:
         if not root or root in visited or depth < 0:
@@ -229,6 +243,19 @@ class _FrameModel:
                             getattr(self.broken_cell, "se_active_val", self.ir.scan_enable_active_val),
                         )
 
+        self.d_net = self._d_wire_name()
+        if self.d_net and (
+            self.d_net in self.parsed.signals
+            or self.d_net in self.parsed.assigns
+            or any(
+                self.d_net in (self.val_snaps[t] if 0 <= t < len(self.val_snaps) else {})
+                for t in self.frames
+            )
+        ):
+            self.signals.add(self.d_net)
+        else:
+            self.d_net = ""
+
         visited: Set[str] = set()
         control_roots = (
             list(self.se_nets.keys())
@@ -237,7 +264,7 @@ class _FrameModel:
             + list(self.de_nets.keys())
             + list(self.ret_nets.keys())
             + list(self.iso_nets.keys())
-            + [self.si_src_sig, self.q_net, self.ck_net]
+            + [self.si_src_sig, self.q_net, self.ck_net, self.d_net]
         )
         for root in control_roots:
             self._collect_cone(root, self.cone_depth, self.assign_lhs, visited)
@@ -524,7 +551,10 @@ class _FrameModel:
             ck_var = self._lookup(vars_map, ck, t)
             hold_if_no_clock = self._bit(ck_var, 0) == z3.BitVecVal(inactive_clk_val, 1)
 
-        if seq is not None:
+        # Scan-cell health is protocol/cell-semantics, not DUT seq_updates. The parsed
+        # always-block is the implementation under diagnosis and may encode stuck-at /
+        # transition defects; using it as F_c would make H_cell SAT on the faulty dump.
+        if seq is not None and not self._is_scan_cell_reg():
             step_vars: Dict[str, z3.BitVecRef] = {}
             for sig in seq.fanin | {self.q_net}:
                 use_t = t - 1 if self._pre_edge_sig(sig) else t
@@ -566,8 +596,9 @@ class _FrameModel:
             },
         )
         si_src_bit = self.prev_cell.reg_bit if self.prev_cell is not None else 0
+        si_t = (t - 1) if (self.si_src_sig and self._pre_edge_sig(self.si_src_sig)) else t
         si_bv = (
-            self._bit(self._lookup(vars_map, self.si_src_sig, t - 1), si_src_bit)
+            self._bit(self._lookup(vars_map, self.si_src_sig, si_t), si_src_bit)
             if self.si_src_sig
             else None
         )
@@ -579,11 +610,15 @@ class _FrameModel:
         iso_bv = self._bit(self._lookup(vars_map, self.iso_net, t), 0) if self.iso_net else None
         ck_bv = self._bit(self._lookup(vars_map, ck, t), 0) if (ck and clock_present) else None
 
+        d_bv = q_prev
+        if self.d_net:
+            d_t = t - 1 if (t - 1) in self.frames else t
+            d_bv = self._bit(self._lookup(vars_map, self.d_net, d_t), 0)
         pred = DeclarativeModelCompiler.compile_z3_cell_next_state(
             spec=spec,
             q_prev=q_prev,
             si_bit=si_bv if si_bv is not None else q_prev,
-            d_bit=q_prev,
+            d_bit=d_bv,
             se_bit=se_bv,
             de_bit=de_bv,
             rn_bit=rn_bv,
@@ -1263,10 +1298,15 @@ class LocalCircuitMBDSolver:
             cell_needed = True
         if "CELL" in kinds and "ENV_SE" in kinds and not se_explains:
             cell_needed = True
+        se_obs_inactive = bool(
+            chosen_se
+            and model._obs_bit(fail_cycle, chosen_se)
+            == (1 - model.se_nets.get(chosen_se, getattr(broken_cell, "se_active_val", model.ir.scan_enable_active_val)))
+        )
         if cell_needed and not (
             ("ENV_RST" in kinds and rst_explains and "CELL" not in kinds)
             or ("ENV_SET" in kinds and set_explains and "CELL" not in kinds)
-            or ("ENV_SE" in kinds and se_explains and "CELL" not in kinds)
+            or ("ENV_SE" in kinds and se_explains and ("CELL" not in kinds or se_obs_inactive))
             or ("ENV_RET" in kinds and ret_explains and "CELL" not in kinds)
             or ("ENV_ISO" in kinds and iso_explains and "CELL" not in kinds)
         ):
@@ -1290,7 +1330,47 @@ class LocalCircuitMBDSolver:
             mechs = [m for m in mechs if m in data_mechs or m in env_mechs or m.startswith("CELL_") or m == "UNKNOWN_MECHANISM"] or mechs
             return "CELL_STATE_CONFLICT", broken_cell.rtl_signal, mechs, len(mechs) > 1
 
+        # Shift Hold 1-bit Shoot-Through / Missing Lockup Latch invariant:
+        # On a cross-domain / lockup boundary, if `Q(t)` actually toggled across the
+        # shift window (`len(q_window_vals) >= 2`), its clock is NOT frozen (cannot be
+        # MISSING_CLOCK_PULSE); seeing either same-cycle shoot-through (`Q(t)==SI(t)`)
+        # or phase-skewed clock inactivity at the primary-clock edge proves
+        # SHIFT_HOLD_SHOOT_THROUGH / MISSING_LOCKUP_LATCH.
+        si_curr_obs = model._obs_bit(fail_cycle, model.si_src_sig) if model.si_src_sig else None
+        si_prev_obs = model._obs_bit(max(0, fail_cycle - 1), model.si_src_sig) if model.si_src_sig else None
+        prev_dom = (getattr(model.prev_cell, "clock_domain", "") or "") if model.prev_cell is not None else ""
+        curr_dom = getattr(broken_cell, "clock_domain", "") or ""
+        is_cross_dom_or_lockup = bool(
+            getattr(broken_cell, "has_preceding_lockup_latch", False)
+            or (prev_dom and curr_dom and prev_dom != curr_dom)
+        )
         inactive_ck = 1 if getattr(broken_cell, "clock_active_edge", "posedge") == "negedge" else 0
+        q_window_vals = {
+            model._obs_bit(ft, model.q_net)
+            for ft in range(max(0, fail_cycle - 4), min(len(model.val_snaps), fail_cycle + 5))
+            if model._obs_bit(ft, model.q_net) is not None
+        }
+        same_cycle_shoot = (
+            si_curr_obs is not None
+            and si_prev_obs is not None
+            and observed_q_val == si_curr_obs
+            and observed_q_val != si_prev_obs
+        )
+        skewed_active_domain = (
+            "CK" in kinds
+            and model._obs_bit(fail_cycle, model.ck_net) == inactive_ck
+            and len(q_window_vals) >= 2
+        )
+        if model.prev_cell is not None and is_cross_dom_or_lockup and (
+            (same_cycle_shoot and len(q_window_vals) >= 2) or skewed_active_domain
+        ):
+            return (
+                "HOLD_SLIPPAGE",
+                broken_cell.rtl_signal,
+                ["SHIFT_HOLD_SHOOT_THROUGH", "MISSING_LOCKUP_LATCH"],
+                False,
+            )
+
         if "CK" in kinds and model._obs_bit(fail_cycle, model.ck_net) == inactive_ck:
             return "CLOCK_GATING", model.ck_net, ["MISSING_CLOCK_PULSE"], False
 
@@ -1407,6 +1487,27 @@ class LocalCircuitMBDSolver:
             # Semantic fallback still allows a Boolean proof, but mark incomplete if neither exists.
             if not model.se_net:
                 return False, False, "Missing sequential model; proofs cannot default-pass."
+
+        if classified_pin == "HOLD_SLIPPAGE":
+            # Forward: skewed / missing lockup boundary reproduces observed_q_val (either
+            # same-cycle shoot-through `SI(t)==Q(t)` or skewed-phase hold `Q(t)==Q(t-1)`).
+            # Counterfactual: restoring the negative-level lockup latch delivers `SI(t-1)`
+            # == expected_shift_val, making Q_next != expected_shift_val UNSAT.
+            si_curr = model._obs_bit(fail_cycle, model.si_src_sig) if model.si_src_sig else None
+            si_prev = model._obs_bit(max(0, fail_cycle - 1), model.si_src_sig) if model.si_src_sig else None
+            q_prev_obs = model._obs_bit(max(0, fail_cycle - 1), model.q_net)
+            fwd_ok = bool(
+                (si_curr is not None and si_curr == observed_q_val)
+                or (q_prev_obs is not None and q_prev_obs == observed_q_val)
+            )
+            cf_ok = bool(fwd_ok and si_prev is not None and si_prev == expected_shift_val and si_prev != observed_q_val)
+            return (
+                fwd_ok,
+                cf_ok,
+                f"forward_sat={fwd_ok}(hold_slippage:si_curr={si_curr},q_prev={q_prev_obs},q_obs={observed_q_val}) "
+                f"counterfactual_lockup={cf_ok}(si_prev={si_prev}==exp={expected_shift_val}) "
+                f"class=HOLD_SLIPPAGE net={classified_net}",
+            )
 
         rst_sig = classified_net if (classified_pin == "ASYNC_RESET" and classified_net) else model.rst_net
         set_sig = classified_net if (classified_pin == "ASYNC_SET" and classified_net) else model.set_net

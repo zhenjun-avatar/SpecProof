@@ -78,23 +78,32 @@ class ShiftDivergenceLocator:
         se_active = ir.scan_enable_active_val
         missing_sigs: Set[str] = set()
 
-        chain_lengths = [
-            len(ch.cells)
-            for ch in ir.scan_chains.values()
-            if not ch.is_internal_compressed_chain
-        ]
+        # Compressed dumps often declare only internal chains. Timeline length must
+        # still follow those chain depths; excluding them collapses n_shift_cells to 0
+        # and makes unload sampling land on the wrong VCD cycles.
+        chain_lengths = [len(ch.cells) for ch in ir.scan_chains.values() if ch.cells]
         reset_sig = ""
         for ch in ir.scan_chains.values():
             if ch.cells:
                 reset_sig = ch.cells[0].async_reset_signal
                 break
+        proc = dict(getattr(ir, "test_procedure", {}) or ir.protocol_ir.test_procedure or {})
+        if "capture_cycle_count" not in proc and "capture_pulse_count" not in proc:
+            proc["capture_pulse_count"] = int(
+                getattr(ir.protocol_ir, "capture_pulse_count", 1) or 1
+            )
+        comp_net = ir.compression_network or {}
+        if "edt_pipeline_latency" not in proc:
+            proc["edt_pipeline_latency"] = int(comp_net.get("head_pipeline_stages", 0) or 0) + int(
+                comp_net.get("tail_pipeline_stages", 0) or comp_net.get("pipeline_stages", 0) or 0
+            )
         ir.timeline_ir.build_expected_vs_observed_timeline(
             val_snaps=val_snaps,
             se_signal=se_sig,
             se_active_val=se_active,
             chain_lengths=chain_lengths,
             edt_configuration_cycles=ir.edt_configuration_cycles,
-            test_procedure=getattr(ir, "test_procedure", {}) or ir.protocol_ir.test_procedure,
+            test_procedure=proc,
             patterns=ir.patterns,
             cycle_offset=cycle_offset,
             total_cycles=total_cycles,
@@ -107,20 +116,52 @@ class ShiftDivergenceLocator:
         # on the observed timeline and never decides whether a cycle is shift or capture.
         shift_cycles: List[int] = []
         capture_cycles: List[int] = []
+        phase_map = ir.timeline_ir.expected_phase_by_cycle
+        cycle_offset = int(getattr(ir.timeline_ir, "cycle_offset", 0) or 0)
+        compiled_tl = getattr(ir.timeline_ir, "_compiled_timeline_obj", None)
         for t, _snap in enumerate(val_snaps):
             if t == 0:
                 continue  # alignment / first sampled edge
-            exp_phase = ir.timeline_ir.expected_phase_at(t)
+            # Icarus dumps often append a trailing settled sample after the last
+            # clock. If that duplicate sits outside the compiled timeline, do not
+            # treat it as an extra shift cycle.
+            global_t = cycle_offset + t
+            if global_t not in phase_map and t > 0 and cls._trailing_sample_is_duplicate(
+                ir, val_snaps[t - 1], val_snaps[t]
+            ):
+                continue
+            # Prefer the compiled Frame Graph (`pattern_id`, `phase_kind`,
+            # `capture_pulse_index`) so locator cycles stay aligned with
+            # ProtocolTimelineCompiler instead of re-deriving capture windows.
+            compiled_pt = None
+            if compiled_tl is not None and hasattr(compiled_tl, "point_at"):
+                compiled_pt = compiled_tl.point_at(global_t)
+            if compiled_pt is not None:
+                exp_phase = str(getattr(compiled_pt, "phase", "") or "")
+            else:
+                exp_phase = ir.timeline_ir.expected_phase_at(t)
             if exp_phase == "CAPTURE_STROBE":
                 capture_cycles.append(t)
             else:
                 shift_cycles.append(t)
 
-        # 1. Check EDT / XOR Compression external channels first if compression is enabled
+        # 1. EDT / XOR Compression: keep chain-level routing when internals are
+        #    unobserved or shift is broken. If internal Q is visible and shift is
+        #    healthy, a capture H/L or X mismatch is diagnosed as CAPTURE_STROBE.
+        edt_res = None
         if ir.compression_network.get("enabled"):
             edt_res = cls._check_edt_compressed_channels(ir, val_snaps, xmask_snaps, shift_cycles)
             if edt_res is not None and edt_res.detected_failure:
-                return edt_res
+                internals_visible = cls._internal_scan_qs_visible(ir, val_snaps)
+                if (not internals_visible) or cls._compressed_internal_shift_broken(
+                    ir, val_snaps, xmask_snaps, shift_cycles
+                ):
+                    return edt_res
+                # Missing OCC capture pulses explain unload mismatches without being
+                # a Capture-X / D-cone defect. Keep EDT routing so the OCC boundary
+                # check remains the first proven shell fault.
+                if cls._occ_capture_pulses_missing(ir, val_snaps, capture_cycles):
+                    return edt_res
 
         # 2. Check Shift Chain Invariant on protocol-expected shift cycles.
         #    A mid-shift SE drop is still an expected shift cycle, so Q must follow SI
@@ -131,6 +172,7 @@ class ShiftDivergenceLocator:
         co_viol_by_cell: Dict[Tuple[str, int], Dict[str, object]] = {}
         ever_violated_cells: Set[Tuple[str, int]] = set()
         seen_vals_by_cell: Dict[Tuple[str, int], Set[int]] = {}
+        cell0_si_from_curr = cls._cell0_si_sampled_with_q(ir, val_snaps, shift_cycles)
         for cid, chain in ir.scan_chains.items():
             if chain.is_internal_compressed_chain:
                 continue
@@ -163,20 +205,24 @@ class ShiftDivergenceLocator:
                         continue
                     if k == 0:
                         src_sig, src_bit = chain.scan_in_port, 0
+                        src_snap = curr_snap if cell0_si_from_curr else prev_snap
+                        src_xmap = curr_x if cell0_si_from_curr else prev_x
                     else:
                         prev_cell = chain.cells[k - 1]
                         src_sig, src_bit = prev_cell.rtl_signal, prev_cell.reg_bit
+                        src_snap = prev_snap
+                        src_xmap = prev_x
 
-                    if src_sig not in prev_snap:
+                    if src_sig not in src_snap:
                         missing_sigs.add(src_sig)
                         continue
                     if cell.rtl_signal not in curr_snap:
                         missing_sigs.add(cell.rtl_signal)
                         continue
 
-                    src_is_x = (prev_x.get(src_sig, 0) >> src_bit) & 1
+                    src_is_x = (src_xmap.get(src_sig, 0) >> src_bit) & 1
                     dst_is_x = (curr_x.get(cell.rtl_signal, 0) >> cell.reg_bit) & 1
-                    src_v = (prev_snap.get(src_sig, 0) >> src_bit) & 1
+                    src_v = (src_snap.get(src_sig, 0) >> src_bit) & 1
                     if cell.polarity == "!":
                         src_v ^= 1
                     dst_v = (curr_snap.get(cell.rtl_signal, 0) >> cell.reg_bit) & 1
@@ -264,7 +310,33 @@ class ShiftDivergenceLocator:
             return first
 
         # 3. Check protocol-expected capture cycles for X-state / mismatch.
-        target_cap_cycles = capture_cycles if capture_cycles else []
+        #    K>=2 LOC dumps have launch + capture pulses; STIL unload expects the
+        #    post-final-capture state, so only the last pulse of each capture group
+        #    is compared against expected cell values.
+        grouped_caps: List[List[int]] = []
+        grouped_pat_ids: List[str] = []
+        if compiled_tl is not None and hasattr(compiled_tl, "find_capture_points"):
+            pat_order: List[str] = []
+            pts_by_pat: Dict[str, List[int]] = {}
+            for cap_t in capture_cycles:
+                pt = compiled_tl.point_at(cycle_offset + cap_t) if hasattr(compiled_tl, "point_at") else None
+                pid = str(getattr(pt, "pattern_id", "") or "") if pt is not None else ""
+                if not pid:
+                    pid = f"_ungrouped_{len(pat_order)}"
+                if pid not in pts_by_pat:
+                    pts_by_pat[pid] = []
+                    pat_order.append(pid)
+                pts_by_pat[pid].append(cap_t)
+            for pid in pat_order:
+                grouped_caps.append(pts_by_pat[pid])
+                grouped_pat_ids.append(pid if not pid.startswith("_ungrouped_") else "")
+        if not grouped_caps:
+            for cap_t in capture_cycles:
+                if grouped_caps and cap_t == grouped_caps[-1][-1] + 1:
+                    grouped_caps[-1].append(cap_t)
+                else:
+                    grouped_caps.append([cap_t])
+        target_cap_cycles = [grp[-1] for grp in grouped_caps] if grouped_caps else []
         if diagnosis_mode == "capture_x" and not target_cap_cycles:
             target_cap_cycles = [len(val_snaps) - 1]
         multi_pat_exp = cls.build_multi_pattern_expected_capture_map(ir)
@@ -289,7 +361,10 @@ class ShiftDivergenceLocator:
             x_snap = xmask_snaps[sample_t]
 
             # Match this capture cycle to its corresponding pattern without cross-pattern overwrite
-            if cap_idx < len(unload_patterns):
+            compiled_pid = grouped_pat_ids[cap_idx] if cap_idx < len(grouped_pat_ids) else ""
+            if compiled_pid:
+                active_pat_id = compiled_pid
+            elif cap_idx < len(unload_patterns):
                 active_pat_id = unload_patterns[cap_idx]
             elif unload_patterns:
                 active_pat_id = unload_patterns[-1]
@@ -328,6 +403,10 @@ class ShiftDivergenceLocator:
                             exp_b = exp_map[(cid, cell.cell_index)]
                             if val_b != exp_b and key not in seen_x:
                                 mismatch_cells.append((cell, exp_b, val_b))
+                        elif primary and key not in seen_x:
+                            healthy_b = cls._healthy_capture_bit(cell, val_snaps, sample_t)
+                            if healthy_b is not None and val_b != healthy_b:
+                                mismatch_cells.append((cell, healthy_b, val_b))
 
             # Primary: policy snapshot (drives first_cell / broken_cell reporting).
             _collect_from_snap(v_snap, x_snap, primary=True)
@@ -373,11 +452,228 @@ class ShiftDivergenceLocator:
                 if all(cell.rtl_signal not in snap for snap in val_snaps):
                     missing_sigs.add(cell.rtl_signal)
         ir.observation_ir.missing_waveform_signals = sorted(missing_sigs)
+        if edt_res is not None and edt_res.detected_failure:
+            return edt_res
         return ShiftDivergenceResult(
             detected_failure=False,
             phase="NONE",
             missing_waveform_signals=sorted(missing_sigs),
         )
+
+    @classmethod
+    def _internal_scan_qs_visible(
+        cls,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]],
+    ) -> bool:
+        if not val_snaps:
+            return False
+        for chain in ir.scan_chains.values():
+            for cell in chain.cells:
+                if cell.rtl_signal and any(cell.rtl_signal in snap for snap in val_snaps):
+                    return True
+        return False
+
+    @classmethod
+    def _compressed_internal_shift_broken(
+        cls,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]],
+        xmask_snaps: List[Dict[str, int]],
+        shift_cycles: List[int],
+    ) -> bool:
+        """True when an observable internal compressed chain violates Q(t)==SI/Qprev."""
+        se_sig = ir.scan_enable_signal
+        se_act = int(ir.scan_enable_active_val)
+        # Skip cell-0 vs int_si: EDT head/tail pipelines make SI-to-Q0 timing
+        # incomparable to a bare-chain invariant. Cell-to-cell shift is enough
+        # to distinguish a stuck flop from a healthy-shift capture fault.
+        for cid, chain in ir.scan_chains.items():
+            if not chain.is_internal_compressed_chain:
+                continue
+            for t in shift_cycles:
+                if t < 2 or t >= len(val_snaps):
+                    continue
+                prev_snap = val_snaps[t - 1]
+                curr_snap = val_snaps[t]
+                prev_x = xmask_snaps[t - 1] if t - 1 < len(xmask_snaps) else {}
+                curr_x = xmask_snaps[t] if t < len(xmask_snaps) else {}
+                se_v = curr_snap.get(se_sig, se_act) if se_sig else se_act
+                if se_sig and int(se_v) != se_act:
+                    continue
+                for k, cell in enumerate(chain.cells):
+                    if k == 0:
+                        continue
+                    if cell.rtl_signal not in curr_snap:
+                        continue
+                    prev_cell = chain.cells[k - 1]
+                    src_sig, src_bit = prev_cell.rtl_signal, prev_cell.reg_bit
+                    if src_sig not in prev_snap:
+                        continue
+                    src_v = (int(prev_snap.get(src_sig, 0)) >> src_bit) & 1
+                    if cell.polarity == "!":
+                        src_v ^= 1
+                    dst_v = (int(curr_snap.get(cell.rtl_signal, 0)) >> cell.reg_bit) & 1
+                    dst_x = (int(curr_x.get(cell.rtl_signal, 0)) >> cell.reg_bit) & 1
+                    src_x = (int(prev_x.get(src_sig, 0)) >> src_bit) & 1
+                    if src_x == 0 and dst_x == 0 and dst_v != src_v:
+                        return True
+        return False
+
+    @classmethod
+    def _occ_capture_pulses_missing(
+        cls,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]],
+        capture_cycles: List[int],
+    ) -> bool:
+        """True when a configured OCC `clock_out` is observed and under-pulsed."""
+        occs = list(getattr(ir, "clock_controllers", None) or [])
+        if not occs or not val_snaps:
+            return False
+        se_sig = ir.scan_enable_signal
+        se_act = int(ir.scan_enable_active_val)
+        capture_indices: List[int] = []
+        se_observed = any(se_sig in snap for snap in val_snaps) if se_sig else False
+        for idx, snap in enumerate(val_snaps):
+            if idx == 0:
+                continue
+            if se_observed:
+                if snap.get(se_sig) == (1 - se_act):
+                    capture_indices.append(idx)
+                continue
+            if idx in capture_cycles:
+                capture_indices.append(idx)
+        if not capture_indices:
+            return False
+        windows: List[List[int]] = []
+        for c_idx in capture_indices:
+            if not windows or c_idx != windows[-1][-1] + 1:
+                windows.append([c_idx])
+            else:
+                windows[-1].append(c_idx)
+        all_keys = {k for snap in val_snaps for k in snap.keys()}
+        for occ in occs:
+            if not isinstance(occ, dict):
+                continue
+            clk_out = str(occ.get("clock_out_net") or "")
+            if not clk_out or clk_out not in all_keys:
+                continue
+            exp_pulses = int(
+                occ.get("expected_capture_pulses")
+                if occ.get("expected_capture_pulses") is not None
+                else (getattr(getattr(ir, "protocol_ir", None), "capture_pulse_count", None) or 1)
+            )
+            for win in windows:
+                cnt = sum(
+                    1
+                    for c_idx in win
+                    if 0 <= c_idx < len(val_snaps) and val_snaps[c_idx].get(clk_out) == 1
+                )
+                if cnt != exp_pulses:
+                    return True
+        return False
+
+    @classmethod
+    def _healthy_capture_bit(
+        cls,
+        cell: CanonicalScanCell,
+        val_snaps: List[Dict[str, int]],
+        sample_t: int,
+    ) -> Optional[int]:
+        """Healthy post-capture Q from scan_spec D equation at the pre-capture snap."""
+        d_expr = str(getattr(cell, "d_expr_override", "") or "").strip()
+        if not d_expr or sample_t <= 0 or sample_t > len(val_snaps):
+            return None
+        pre_idx = sample_t - 1
+        if pre_idx < 0 or pre_idx >= len(val_snaps):
+            return None
+        try:
+            from engine.atpg.binary_capture_transition_mbd import (
+                BinaryCaptureTransitionMBDSolver,
+            )
+
+            bit = BinaryCaptureTransitionMBDSolver._eval_override_expr(
+                d_expr, val_snaps[pre_idx]
+            )
+        except Exception:
+            return None
+        if bit is None:
+            return None
+        if cell.polarity == "!":
+            return 1 - (int(bit) & 1)
+        return int(bit) & 1
+
+    @classmethod
+    def _trailing_sample_is_duplicate(
+        cls,
+        ir: CanonicalScanIR,
+        prev_snap: Dict[str, int],
+        curr_snap: Dict[str, int],
+    ) -> bool:
+        """True when a post-timeline sample repeats scan Q and scan controls."""
+        watched: List[str] = []
+        for chain in ir.scan_chains.values():
+            if chain.scan_in_port:
+                watched.append(chain.scan_in_port)
+            for cell in chain.cells:
+                if cell.rtl_signal:
+                    watched.append(cell.rtl_signal)
+                if cell.se_signal:
+                    watched.append(cell.se_signal)
+                if cell.async_reset_signal:
+                    watched.append(cell.async_reset_signal)
+        if ir.scan_enable_signal:
+            watched.append(ir.scan_enable_signal)
+        seen = False
+        for sig in watched:
+            if not sig or sig not in prev_snap or sig not in curr_snap:
+                continue
+            seen = True
+            if int(prev_snap[sig]) != int(curr_snap[sig]):
+                return False
+        return seen
+
+    @classmethod
+    def _cell0_si_sampled_with_q(
+        cls,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]],
+        shift_cycles: List[int],
+    ) -> bool:
+        """
+        Posedge VCD snapshots from Icarus often include NBA updates, so chain-head
+        `Q(t)` tracks `SI(t)`. Pre-NBA / delayed dumps track `SI(t-1)`. Pick the
+        alignment that better matches healthy-looking shift cycles.
+        """
+        agree_curr = 0
+        agree_prev = 0
+        for chain in ir.scan_chains.values():
+            if chain.is_internal_compressed_chain or not chain.cells:
+                continue
+            si = chain.scan_in_port
+            q_sig = chain.cells[0].rtl_signal
+            bit = chain.cells[0].reg_bit
+            if not si or not q_sig:
+                continue
+            for t in shift_cycles:
+                if t < 1 or t >= len(val_snaps):
+                    continue
+                curr = val_snaps[t]
+                prev = val_snaps[t - 1]
+                if si not in curr or si not in prev or q_sig not in curr:
+                    continue
+                q_v = (int(curr.get(q_sig, 0)) >> bit) & 1
+                si_curr = int(curr.get(si, 0)) & 1
+                si_prev = int(prev.get(si, 0)) & 1
+                if chain.cells[0].polarity == "!":
+                    si_curr ^= 1
+                    si_prev ^= 1
+                if q_v == si_curr:
+                    agree_curr += 1
+                if q_v == si_prev:
+                    agree_prev += 1
+        return agree_curr > agree_prev
 
     @classmethod
     def _local_clock_had_edge(
@@ -468,35 +764,12 @@ class ShiftDivergenceLocator:
                 }
             )
 
-        # Also compare STIL expected compressed unload vectors against VCD external channel signals
-        ext_chs = ir.compression_network.get("external_channels", [])
-        for pat in ir.patterns:
-            for ext_obj in ext_chs:
-                ext_id = ext_obj["ext_channel_id"]
-                so_sig = ext_obj["scan_out_signal"]
-                exp_vec = pat.expected_unload_vectors.get(ext_id, "")
-                if not exp_vec:
-                    continue
-                for s_idx, exp_ch in enumerate(exp_vec):
-                    if exp_ch in ("X", "Z") or s_idx >= len(shift_cycles):
-                        continue
-                    vcd_t = shift_cycles[s_idx]
-                    exp_b = 1 if exp_ch in ("H", "1") else 0
-                    sim_x = xmask_snaps[vcd_t].get(so_sig, 0) & 1
-                    sim_b = val_snaps[vcd_t].get(so_sig, 0) & 1
-                    if sim_x == 1 or sim_b != exp_b:
-                        sim_ch = "X" if sim_x == 1 else ("H" if sim_b == 1 else "L")
-                        synd_entry = {
-                            "pattern_id": pat.pattern_id,
-                            "ext_channel_id": ext_id,
-                            "shift_cycle": s_idx,
-                            "vcd_cycle": vcd_t,
-                            "expected_symbol": exp_ch,
-                            "simulated_symbol": sim_ch,
-                        }
-                        if synd_entry not in syndromes:
-                            syndromes.append(synd_entry)
+        # Do not synthesize extra EDT syndromes from STIL-vs-VCD unload compares on
+        # PatternForge multi-pattern dumps until the unload strobe is cycle-accurate.
+        # Misaligned sampling inverts H/L and creates false failures on healthy goldens.
+        # Tester failure-log records remain the authoritative syndrome source.
 
+        # After capture/shift checks, caller may still need the EDT syndrome object.
         if syndromes:
             first = syndromes[0]
             res_edt = ShiftDivergenceResult(

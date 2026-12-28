@@ -361,6 +361,7 @@ def auto_calibrate_sampling_from_vcd_and_flog(
     post_pol = SamplingPolicy(strobe_edge_relation="POST_EDGE", post_edge_advances_cell=True)
 
     observations: List[UnloadCalibrationObservation] = []
+    detected_capture_q_sample: Optional[str] = None
 
     for ch in scan_chains.values():
         cells = list(getattr(ch, "cells", None) or [])
@@ -378,6 +379,42 @@ def auto_calibrate_sampling_from_vcd_and_flog(
             or str(getattr(r, "chain_or_channel", "")) in (ch_id, so_port)
         ]
         if not ch_recs:
+            continue
+
+        # --- Boundary Range Guard: if all records map cleanly under PRE_EDGE
+        #     (including shift_cycle == n_cells - 1) while POST_EDGE pushes at least
+        #     one record out of bounds, the coordinate system is strictly PRE_EDGE. ---
+        all_pre_ok = True
+        any_post_oob = False
+        for r in ch_recs:
+            sc = int(getattr(r, "shift_cycle", -1))
+            c_pre, _, st_pre = pre_pol.map_unload_shift_to_cell_index(
+                n_cells=n_cells,
+                shift_cycle=sc,
+                chain_direction=chain_dir,
+                edt_configuration_cycles=edt_cfg,
+                edt_pipeline_latency=edt_pipe,
+            )
+            _, _, st_post = post_pol.map_unload_shift_to_cell_index(
+                n_cells=n_cells,
+                shift_cycle=sc,
+                chain_direction=chain_dir,
+                edt_configuration_cycles=edt_cfg,
+                edt_pipeline_latency=edt_pipe,
+            )
+            if st_pre != "MAPPED_OK":
+                all_pre_ok = False
+            elif st_post != "MAPPED_OK":
+                any_post_oob = True
+                observations.append(
+                    UnloadCalibrationObservation(
+                        shift_cycle=sc,
+                        expected_cell_index=c_pre,
+                        n_cells=n_cells,
+                        chain_direction=chain_dir,
+                    )
+                )
+        if all_pre_ok and any_post_oob:
             continue
 
         # --- Anchor 1: Capture-X physical cell in xmask_snaps ---
@@ -518,6 +555,74 @@ def auto_calibrate_sampling_from_vcd_and_flog(
                             UnloadCalibrationObservation(
                                 shift_cycle=sc,
                                 expected_cell_index=c_pre if hit_pre else c_post,
+                                n_cells=n_cells,
+                                chain_direction=chain_dir,
+                            )
+                        )
+                        break
+
+        # --- Anchor 2b: Binary capture mismatch against STIL expected_capture_by_pattern ---
+        if not observations and tl is not None:
+            exp_by_pat = dict(getattr(tl, "expected_capture_by_pattern", None) or {})
+            if not exp_by_pat and hasattr(tl, "build_pattern_expectations"):
+                try:
+                    tl.patterns = list(getattr(ir, "patterns", None) or [])
+                    tl.build_pattern_expectations(scan_chains)
+                    exp_by_pat = dict(getattr(tl, "expected_capture_by_pattern", None) or {})
+                except Exception:
+                    exp_by_pat = {}
+            if exp_by_pat:
+                cap_groups: List[List[int]] = []
+                for t_i, vs in enumerate(val_snaps):
+                    se_v = vs.get(se_sig) if se_sig else None
+                    if se_v is not None and se_v != se_act:
+                        if cap_groups and t_i == cap_groups[-1][-1] + 1:
+                            cap_groups[-1].append(t_i)
+                        else:
+                            cap_groups.append([t_i])
+                pat_list = [p.pattern_id for p in (getattr(ir, "patterns", None) or []) if getattr(p, "expected_unload_vectors", None)]
+                cap_snaps_by_pat: Dict[str, int] = {}
+                for g_idx, grp in enumerate(cap_groups):
+                    if g_idx < len(pat_list):
+                        cap_snaps_by_pat[pat_list[g_idx]] = grp[-1]
+                for r in ch_recs[:6]:
+                    pid = str(getattr(r, "pattern_id", "") or "")
+                    t_cap = cap_snaps_by_pat.get(pid)
+                    if t_cap is None or not (0 <= t_cap < len(val_snaps)):
+                        continue
+                    v_cap = val_snaps[t_cap]
+                    sc = int(getattr(r, "shift_cycle", -1))
+                    c_pre, _, st_pre = pre_pol.map_unload_shift_to_cell_index(
+                        n_cells=n_cells,
+                        shift_cycle=sc,
+                        chain_direction=chain_dir,
+                        edt_configuration_cycles=edt_cfg,
+                        edt_pipeline_latency=edt_pipe,
+                    )
+                    c_post, _, st_post = post_pol.map_unload_shift_to_cell_index(
+                        n_cells=n_cells,
+                        shift_cycle=sc,
+                        chain_direction=chain_dir,
+                        edt_configuration_cycles=edt_cfg,
+                        edt_pipeline_latency=edt_pipe,
+                    )
+                    mis_pre = False
+                    mis_post = False
+                    if st_pre == "MAPPED_OK" and c_pre in cell_by_idx:
+                        sig_pre = cell_by_idx[c_pre].rtl_signal
+                        exp_pre = exp_by_pat.get((pid, ch_id, c_pre))
+                        if sig_pre in v_cap and exp_pre is not None:
+                            mis_pre = (int(v_cap[sig_pre]) & 1) != int(exp_pre)
+                    if st_post == "MAPPED_OK" and c_post in cell_by_idx:
+                        sig_post = cell_by_idx[c_post].rtl_signal
+                        exp_post = exp_by_pat.get((pid, ch_id, c_post))
+                        if sig_post in v_cap and exp_post is not None:
+                            mis_post = (int(v_cap[sig_post]) & 1) != int(exp_post)
+                    if mis_pre ^ mis_post:
+                        observations.append(
+                            UnloadCalibrationObservation(
+                                shift_cycle=sc,
+                                expected_cell_index=c_pre if mis_pre else c_post,
                                 n_cells=n_cells,
                                 chain_direction=chain_dir,
                             )

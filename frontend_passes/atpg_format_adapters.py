@@ -154,7 +154,7 @@ class ATPGFormatAdapters:
     SIGNAL_GROUP_RE = re.compile(
         r'"?([a-zA-Z0-9_]+)"?\s*=\s*\'([^\']+)\'\s*;', re.DOTALL
     )
-    VEC_ASSIGN_RE = re.compile(r'"?([a-zA-Z0-9_/\[\]]+)"?\s*=\s*([01LHXZlhxz\\r\s]+?)\s*;')
+    VEC_ASSIGN_RE = re.compile(r'"?([a-zA-Z0-9_/\[\]]+)"?\s*=\s*([01LHXZPlhxzp\\r\s]+?)\s*;')
     RLE_RE = re.compile(r"\\r(\d+)\s*([01LHXZlhxz])")
 
     @classmethod
@@ -249,6 +249,10 @@ class ATPGFormatAdapters:
             )
             if cap_cnt is not None:
                 ir.protocol_ir.capture_pulse_count = int(cap_cnt)
+                if not isinstance(ir.test_procedure, dict):
+                    ir.test_procedure = {}
+                ir.test_procedure.setdefault("capture_pulse_count", int(cap_cnt))
+                ir.test_procedure.setdefault("capture_cycle_count", int(cap_cnt))
             cap_seq = tp.get("capture_clock_sequence") or (
                 ir.test_procedure.get("capture_clock_sequence") if isinstance(ir.test_procedure, dict) else None
             )
@@ -295,6 +299,10 @@ class ATPGFormatAdapters:
                         isolation_clamp_val=int(c.get("isolation_clamp_val", 0)),
                         has_preceding_lockup_latch=bool(c.get("has_preceding_lockup_latch", False)),
                         preceding_lockup_inst=str(c.get("preceding_lockup_inst", "")),
+                        d_expr_override=str(c.get("d_expr_override", "")),
+                        mbff_group_id=str(c.get("mbff_group_id", "")),
+                        mbff_bit_index=int(c.get("mbff_bit_index", 0)),
+                        mbff_width=int(c.get("mbff_width", 1)),
                         cell_semantics_profile=str(c.get("cell_semantics_profile", "generic_foundry_v1")),
                         next_state_priority=tuple(
                             c.get("next_state_priority", ["RN", "SN", "RET", "ISO", "SE", "DE", "D"])
@@ -460,16 +468,31 @@ class ATPGFormatAdapters:
             cls._extract_pattern_calls(ir, pat_id, body)
 
         if not found_any:
-            pos = text.find("Pattern")
+            # Do not match the substring inside titles such as "PatternForge".
+            pos = -1
+            for token in ('Pattern "', "Pattern '", "Pattern "):
+                pos = text.find(token)
+                if pos != -1:
+                    break
             if pos != -1:
                 cls._extract_pattern_calls(ir, "pattern_0", text[pos:])
 
         # Extract capture pulse count & clock sequence from STIL Procedures/MacroDefs/Patterns
-        cap_procs = re.findall(
-            r'"[^"]*capture[^"]*"\s*\{(.*?)\}',
-            text,
-            re.DOTALL | re.IGNORECASE,
-        )
+        # Use balanced-brace extraction so nested `V { ... }` blocks inside procedures are preserved.
+        cap_procs: List[str] = []
+        for m_cap in re.finditer(r'"[^"]*capture[^"]*"\s*\{', text, re.IGNORECASE):
+            start_idx = m_cap.end()
+            depth = 1
+            pos = start_idx
+            while pos < len(text) and depth > 0:
+                ch = text[pos]
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                pos += 1
+            if depth == 0:
+                cap_procs.append(text[start_idx : pos - 1])
         if cap_procs:
             pulses: List[str] = []
             for p_body in cap_procs:
@@ -481,11 +504,12 @@ class ATPGFormatAdapters:
             if pulses:
                 ir.protocol_ir.capture_pulse_count = len(pulses)
                 ir.protocol_ir.capture_clock_sequence = pulses
-                ir.test_procedure.setdefault("capture_cycle_count", len(pulses))
+                ir.test_procedure["capture_cycle_count"] = len(pulses)
 
     @classmethod
     def _extract_pattern_calls(cls, ir: CanonicalScanIR, pat_id: str, body: str) -> None:
         call_re = re.compile(r'(?:Call|Macro)\s+"([^"]+)"\s*\{([^}]*)\}', re.DOTALL | re.IGNORECASE)
+        extracted = 0
         for idx, m_call in enumerate(call_re.finditer(body)):
             macro_name, call_body = m_call.groups()
             if macro_name not in ir.protocol_ir.macro_names:
@@ -497,45 +521,86 @@ class ATPGFormatAdapters:
                 phase = "CAPTURE_STROBE"
             else:
                 phase = "SHIFT_LOAD_UNLOAD"
-
-            shift_in: Dict[str, str] = {}
-            unload: Dict[str, str] = {}
-            forces: Dict[str, int] = {}
-
-            for k_raw, v_raw in cls.VEC_ASSIGN_RE.findall(call_body):
-                vec = cls.expand_stil_rle(v_raw)
-
-                # Unpack STIL SignalGroups if `k_raw` is a grouped bus name
-                if k_raw in ir.signal_groups:
-                    members = ir.signal_groups[k_raw]
-                    if len(vec) == len(members):
-                        for m_sig, bit_ch in zip(members, vec):
-                            cls._assign_single_stil_vector(
-                                ir, m_sig, bit_ch, shift_in, unload, forces
-                            )
-                        continue
-                    elif len(members) > 0 and len(vec) % len(members) == 0:
-                        # Interleaved or per-member bus slices
-                        step = len(vec) // len(members)
-                        for m_i, m_sig in enumerate(members):
-                            sub_v = vec[m_i * step : (m_i + 1) * step]
-                            cls._assign_single_stil_vector(
-                                ir, m_sig, sub_v, shift_in, unload, forces
-                            )
-                        continue
-
-                cls._assign_single_stil_vector(ir, k_raw, vec, shift_in, unload, forces)
-
-            ir.patterns.append(
-                CanonicalPatternVector(
-                    pattern_id=f"{pat_id}_call{idx}" if idx > 0 else pat_id,
-                    phase=phase,
-                    call_index=idx,
-                    shift_in_vectors=shift_in,
-                    expected_unload_vectors=unload,
-                    capture_pi_forces=forces,
-                )
+            # Inside a single STIL `Pattern "pat_id" { Call "load_unload" {...} Call "*capture*" {...} }`,
+            # the capture macro call is the capture step of `pat_id`, NOT a separate ATPG pattern.
+            # Appending it as `pat_id_call1` would double the pattern count in TimelineIR and create
+            # phantom passing patterns in MultiPatternJointSolver.
+            if phase == "CAPTURE_STROBE" and extracted > 0:
+                continue
+            cls._append_pattern_vectors(
+                ir,
+                pattern_id=f"{pat_id}_call{extracted}" if extracted > 0 else pat_id,
+                phase=phase,
+                call_index=extracted,
+                vec_body=call_body,
             )
+            extracted += 1
+
+        # PatternForge / compact STIL emits `Pattern "id" { V { ... } }` without Call/Macro.
+        if extracted == 0:
+            v_bodies = [m.group(1) for m in re.finditer(r"V\s*\{([^}]*)\}", body, re.DOTALL | re.IGNORECASE)]
+            if v_bodies:
+                phase = (
+                    "EDT_COMPRESSED_UNLOAD"
+                    if (ir.compression_network or {}).get("enabled")
+                    else "SHIFT_LOAD_UNLOAD"
+                )
+                cls._append_pattern_vectors(
+                    ir,
+                    pattern_id=pat_id,
+                    phase=phase,
+                    call_index=0,
+                    vec_body="\n".join(v_bodies),
+                )
+
+    @classmethod
+    def _append_pattern_vectors(
+        cls,
+        ir: CanonicalScanIR,
+        *,
+        pattern_id: str,
+        phase: str,
+        call_index: int,
+        vec_body: str,
+    ) -> None:
+        shift_in: Dict[str, str] = {}
+        unload: Dict[str, str] = {}
+        forces: Dict[str, int] = {}
+
+        for k_raw, v_raw in cls.VEC_ASSIGN_RE.findall(vec_body):
+            vec = cls.expand_stil_rle(v_raw)
+
+            # Unpack STIL SignalGroups if `k_raw` is a grouped bus name
+            if k_raw in ir.signal_groups:
+                members = ir.signal_groups[k_raw]
+                if len(vec) == len(members):
+                    for m_sig, bit_ch in zip(members, vec):
+                        cls._assign_single_stil_vector(
+                            ir, m_sig, bit_ch, shift_in, unload, forces
+                        )
+                    continue
+                elif len(members) > 0 and len(vec) % len(members) == 0:
+                    # Interleaved or per-member bus slices
+                    step = len(vec) // len(members)
+                    for m_i, m_sig in enumerate(members):
+                        sub_v = vec[m_i * step : (m_i + 1) * step]
+                        cls._assign_single_stil_vector(
+                            ir, m_sig, sub_v, shift_in, unload, forces
+                        )
+                    continue
+
+            cls._assign_single_stil_vector(ir, k_raw, vec, shift_in, unload, forces)
+
+        ir.patterns.append(
+            CanonicalPatternVector(
+                pattern_id=pattern_id,
+                phase=phase,
+                call_index=call_index,
+                shift_in_vectors=shift_in,
+                expected_unload_vectors=unload,
+                capture_pi_forces=forces,
+            )
+        )
 
     @classmethod
     def _assign_single_stil_vector(
@@ -547,9 +612,40 @@ class ATPGFormatAdapters:
         unload: Dict[str, str],
         forces: Dict[str, int],
     ) -> None:
-        if k_raw.startswith("si_") or k_raw.startswith("tdi_") or k_raw.endswith("_si"):
+        ext_si = set()
+        ext_so = set()
+        for ec in (ir.compression_network or {}).get("external_channels") or []:
+            if isinstance(ec, dict):
+                if ec.get("scan_in_signal"):
+                    ext_si.add(str(ec.get("scan_in_signal")))
+                if ec.get("scan_out_signal"):
+                    ext_so.add(str(ec.get("scan_out_signal")))
+        chain_si = {ch.scan_in_port for ch in ir.scan_chains.values() if ch.scan_in_port}
+        chain_so = {ch.scan_out_port for ch in ir.scan_chains.values() if ch.scan_out_port}
+        is_si = (
+            k_raw in ext_si
+            or k_raw in chain_si
+            or k_raw.startswith("si_")
+            or k_raw.startswith("tdi_")
+            or k_raw.endswith("_si")
+            or "_si_" in k_raw
+        )
+        is_so = (
+            k_raw in ext_so
+            or k_raw in chain_so
+            or k_raw.startswith("so_")
+            or k_raw.startswith("tdo_")
+            or k_raw.endswith("_so")
+            or "_so_" in k_raw
+        )
+        if is_si:
             cid = re.sub(r"^(?:si_|tdi_)|_si$", "", k_raw)
             shift_in[cid] = vec
+        elif is_so:
+            cid = re.sub(r"^(?:so_|tdo_)|_so$", "", k_raw)
+            unload[k_raw] = vec
+            if cid != k_raw:
+                unload[cid] = vec
         elif len(vec) == 1 and k_raw not in ir.scan_chains and not k_raw.startswith("so_"):
             if vec in ("0", "1", "L", "H"):
                 forces[k_raw] = 1 if vec in ("1", "H") else 0

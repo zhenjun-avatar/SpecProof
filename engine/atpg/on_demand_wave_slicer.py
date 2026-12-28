@@ -11,8 +11,8 @@ Upgrades over initial Phase 2B:
      - When `target_cells` are mapped from `.flog`, traces ONLY those target cells (plus their
        immediate `k-1` scan neighbor and control pins) rather than adding all scan cells of the chip!
      - Fan-in expansion is true bounded depth (default 1-hop), not a transitive closure.
-     - Trim priority when over `max_coi_signals`: controls ≻ scan seeds ≻ fan-in
-       (never let synthesized `_0xxxx_` nets evict scan-cell Q seeds).
+     - Trim priority when over `max_coi_signals`: controls ≻ scan seeds ≻ D-cone ≻ aliases ≻ fan-in
+       (never let synthesized `_0xxxx_` nets or D-wires evict scan-cell Q / SI / SO seeds).
      - Gate-level instance pin aliases (`cell_path/Q`, `cell_path/SCD|SI`, …) bind into
        `rtl_signal` / previous-cell `rtl_signal` for VCD header matching.
   3. True Line-by-Line Streaming VCD Reader (`stream_vcd_window_for_coi`):
@@ -93,6 +93,8 @@ class OnDemandSlicingMetrics:
     skipped_pre_window_cycles: int = 0
     early_terminated_after_window: bool = False
     fsdb_extract_cmd: str = ""
+    fst_extract_cmd: str = ""
+    source_waveform_format: str = "vcd"
     static_inverse_mappings: List[StaticInverseMappingEntry] = field(default_factory=list)
     out_of_range_records: List[Dict[str, object]] = field(default_factory=list)
     scale_tier: str = ""
@@ -121,6 +123,8 @@ class OnDemandSlicingMetrics:
             "skipped_pre_window_cycles": self.skipped_pre_window_cycles,
             "early_terminated_after_window": self.early_terminated_after_window,
             "fsdb_extract_cmd": self.fsdb_extract_cmd,
+            "fst_extract_cmd": self.fst_extract_cmd,
+            "source_waveform_format": self.source_waveform_format,
             "static_inverse_mappings": [m.to_dict() for m in self.static_inverse_mappings],
             "out_of_range_records": self.out_of_range_records,
             "scale_tier": self.scale_tier,
@@ -206,6 +210,38 @@ class OnDemandWaveSlicer:
         return entries, target_cells
 
     @classmethod
+    def _capture_d_cone_seeds(
+        cls,
+        parsed: ParsedVerilogModule,
+        cells: List[CanonicalScanCell],
+    ) -> Set[str]:
+        seeds: Set[str] = set()
+        assigns = getattr(parsed, "assigns", None) or {}
+        ident_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
+        seen_cells: Set[Tuple[str, int]] = set()
+        for cell in cells:
+            key = (str(getattr(cell, "chain_id", "")), int(getattr(cell, "cell_index", -1)))
+            if key in seen_cells:
+                continue
+            seen_cells.add(key)
+            q_sig = str(getattr(cell, "rtl_signal", "") or "")
+            if not q_sig or q_sig == "UNKNOWN":
+                continue
+            d_name = f"{q_sig[:-2]}_d" if q_sig.endswith("_q") else f"{q_sig}_d"
+            seeds.add(d_name)
+            a_obj = assigns.get(d_name)
+            if a_obj is not None:
+                seeds |= set(getattr(a_obj, "fanin", None) or ())
+            d_expr = str(getattr(cell, "d_expr_override", "") or "")
+            for ident in ident_re.findall(d_expr):
+                if ident not in {"0", "1"}:
+                    seeds.add(ident)
+            cell_path = str(getattr(cell, "cell_path", "") or "")
+            if cell_path:
+                seeds.add(f"{cell_path}/D")
+        return {s for s in seeds if s and s != "UNKNOWN"}
+
+    @classmethod
     def _control_seeds(cls, ir: CanonicalScanIR) -> Set[str]:
         seeds: Set[str] = {
             ir.shift_clock,
@@ -225,6 +261,19 @@ class OnDemandWaveSlicer:
                 seeds.add(ext_ch["scan_out_signal"])
                 for tap in ext_ch.get("internal_chain_taps", []):
                     seeds.add(tap)
+        for occ in getattr(ir, "clock_controllers", []) or []:
+            if isinstance(occ, dict):
+                for k in ("clock_out_net", "fast_clock_net", "slow_clock_net", "scan_enable_net"):
+                    if occ.get(k):
+                        seeds.add(str(occ[k]))
+                for cs in occ.get("condition_signals", []) or []:
+                    if cs:
+                        seeds.add(str(cs))
+        from engine.atpg.dft_transform_pipeline import DFTTransformPipeline
+
+        dft_pipe = DFTTransformPipeline.from_ir(ir)
+        if not dft_pipe.is_empty():
+            seeds.update(dft_pipe.suggest_all_boundary_signals(ir))
         return {s for s in seeds if s and s != "UNKNOWN"}
 
     @classmethod
@@ -351,25 +400,33 @@ class OnDemandWaveSlicer:
         seeds: Set[str],
         pin_aliases: Optional[Set[str]] = None,
         max_coi_signals: int,
+        d_cone_seeds: Optional[Set[str]] = None,
     ) -> Set[str]:
         """
-        Hard-cap COI with 4-tier priority:
+        Hard-cap COI with 5-tier priority:
           1. controls (clocks / resets / scan_enable)
           2. canonical scan seeds (`cell.rtl_signal`, chain SI/SO, cell controls)
-          3. gate-level instance pin aliases (`_xxxxx_/Q`, `_xxxxx_/SCD`, …)
-          4. 1-hop fan-in remainder
+          3. capture D-cone seeds (D-wires / D-pin fanin)
+          4. gate-level instance pin aliases (`_xxxxx_/Q`, `_xxxxx_/SCD`, …)
+          5. 1-hop fan-in remainder
         Deterministic (sorted) within each tier so `_xxxxx_/PIN` aliases never evict
-        alphabetically-later `cell.rtl_signal` names.
+        alphabetically-later `cell.rtl_signal` names. D-cone names must not evict
+        chain SI/SO or scan Q seeds.
         """
         if len(coi) <= max_coi_signals:
             return set(coi)
         pin_set = set(pin_aliases or set())
+        d_set = set(d_cone_seeds or set())
         kept: Set[str] = set()
         for s in sorted(c for c in controls if c in coi):
             if len(kept) >= max_coi_signals:
                 return kept
             kept.add(s)
         for s in sorted(x for x in seeds if x not in kept and x not in pin_set and x in coi):
+            if len(kept) >= max_coi_signals:
+                return kept
+            kept.add(s)
+        for s in sorted(x for x in d_set if x not in kept and x not in pin_set and x in coi):
             if len(kept) >= max_coi_signals:
                 return kept
             kept.add(s)
@@ -487,17 +544,22 @@ class OnDemandWaveSlicer:
                     neighborhood_cells.append(c)
 
         cls._bind_cell_path_port_aliases(ir, neighborhood_cells, pin_alias_seeds, alias_map)
+        # Capture / transition MBD needs the healthy D-cone even when seq_updates
+        # were historically missing: seed D-wires, d_expr fanin, and Liberty D pins.
+        d_cone_seeds = cls._capture_d_cone_seeds(parsed, neighborhood_cells or list(target_cells or []))
+        d_cone_seeds = {s for s in d_cone_seeds if s and s != "UNKNOWN"}
         canonical_seeds = {s for s in canonical_seeds if s and s != "UNKNOWN"}
         pin_alias_seeds = {s for s in pin_alias_seeds if s and s != "UNKNOWN"}
+        expand_seeds = canonical_seeds | d_cone_seeds
 
         depth = min(2, max(0, int(fanin_depth)))
         if expand_fanin and depth > 0:
             coi = cls._expand_fanin_bounded(
-                parsed, canonical_seeds, max_coi_signals=max_coi_signals, fanin_depth=depth
+                parsed, expand_seeds, max_coi_signals=max_coi_signals, fanin_depth=depth
             )
             coi |= pin_alias_seeds
         else:
-            coi = set(canonical_seeds) | pin_alias_seeds
+            coi = set(expand_seeds) | pin_alias_seeds
 
         coi = cls._trim_coi_preserving_seeds(
             coi,
@@ -505,6 +567,7 @@ class OnDemandWaveSlicer:
             seeds=canonical_seeds,
             pin_aliases=pin_alias_seeds,
             max_coi_signals=max_coi_signals,
+            d_cone_seeds=d_cone_seeds,
         )
         # Keep only aliases that survived the trim (still useful for streamer).
         alias_map = {k: v for k, v in alias_map.items() if k in coi}
@@ -561,6 +624,17 @@ class OnDemandWaveSlicer:
         canonical RTL names so Locator/SAT can read `cell.rtl_signal` even when the VCD
         only dumped the gate-level instance scope.
         """
+        from engine.atpg.io.fst_wave_adapter import (
+            build_fst_extract_command,
+            convert_fst_to_vcd,
+        )
+
+        orig_wave_path = Path(vcd_path)
+        source_fmt = "fst" if orig_wave_path.suffix.lower() == ".fst" else "vcd"
+        if source_fmt == "fst":
+            vcd_path = convert_fst_to_vcd(orig_wave_path, orig_wave_path.parent)
+        fst_cmd = build_fst_extract_command(orig_wave_path.with_suffix(".fst"))
+
         scope_stack: List[str] = []
         inferred_scope_prefix: str = ""
         id_to_names: Dict[str, List[str]] = {}
@@ -778,6 +852,8 @@ class OnDemandWaveSlicer:
             skipped_pre_window_cycles=skipped_pre_cycles,
             early_terminated_after_window=early_terminated,
             fsdb_extract_cmd=fsdb_cmd,
+            fst_extract_cmd=fst_cmd,
+            source_waveform_format=source_fmt,
             scale_tier=scale_tier,
             neighbor_radius=neighbor_radius,
             sparse_stride=sparse_stride,
@@ -800,6 +876,17 @@ class OnDemandWaveSlicer:
             r"^\$var\s+(\S+)\s+(\d+)\s+(\S+)\s+([^\s\$]+)(?:\s+\[\d+:\d+\])?\s+\$end"
         )
         scope_re = re.compile(r"^\$scope\s+\S+\s+(\S+)\s+\$end")
+        from engine.atpg.io.fst_wave_adapter import (
+            build_fst_extract_command,
+            convert_fst_to_vcd,
+        )
+
+        orig_wave_path = Path(vcd_path)
+        source_fmt = "fst" if orig_wave_path.suffix.lower() == ".fst" else "vcd"
+        if source_fmt == "fst":
+            vcd_path = convert_fst_to_vcd(orig_wave_path, orig_wave_path.parent)
+        fst_cmd = build_fst_extract_command(orig_wave_path.with_suffix(".fst"))
+
         scope_stack: List[str] = []
         names: Set[str] = set()
         with vcd_path.open("r", encoding="utf-8", errors="ignore") as fh:

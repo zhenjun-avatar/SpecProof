@@ -297,22 +297,44 @@ class EvidenceGradeClassifier:
             # Capture-X / MBD produced a local cause then gates blocked promotion.
             if fwd or cf or mech_conf in ("PROVEN", "CANDIDATE"):
                 local_cause = True
-        # Capture analysis with forward+CF on report
+        # Capture analysis with forward+CF on report, or SDF-backed COI dynamic timing proof
         cx = rep.get("capture_x_mismatch_analysis") or {}
         sb = rep.get("shift_broken_analysis") or {}
+        bcap = rep.get("binary_capture_transition_analysis") or {}
+        cta = rep.get("clock_timing_analysis") or {}
+        dtp = (cta.get("dynamic_timing_proof") or {}) if isinstance(cta, dict) else {}
+        timing_local_proven = bool(
+            isinstance(cta, dict)
+            and cta.get("detected")
+            and cta.get("status") == "LOCAL_CAUSE_PROVEN"
+            and isinstance(dtp, dict)
+            and dtp.get("proven") is True
+            and dtp.get("dynamic_sensitized") is True
+        )
         if (cx.get("forward_reproduction_verified") and cx.get("counterfactual_verified") and cx.get("root_x_sources")) or (
             sb.get("forward_reproduction_verified") and sb.get("counterfactual_verified")
-        ):
+        ) or (
+            bcap.get("forward_reproduction_verified")
+            and bcap.get("counterfactual_verified")
+            and bcap.get("proven_capture_violation")
+        ) or timing_local_proven:
             local_cause = True
             if "DIVERGENCE_LOCATED" not in achieved:
                 achieved.append("DIVERGENCE_LOCATED")
+            if timing_local_proven and "COMPONENT_VIOLATION_PROVEN" not in achieved:
+                achieved.append("COMPONENT_VIOLATION_PROVEN")
 
         if local_cause and not input_invalid:
             if "DIVERGENCE_LOCATED" not in achieved:
                 achieved.append("DIVERGENCE_LOCATED")
             if "COMPONENT_VIOLATION_PROVEN" not in achieved and (cf or component_proven):
                 # Local cause implies at least component-level abnormality when CF holds.
-                if cf or cx.get("counterfactual_verified") or sb.get("counterfactual_verified"):
+                if (
+                    cf
+                    or cx.get("counterfactual_verified")
+                    or sb.get("counterfactual_verified")
+                    or bcap.get("counterfactual_verified")
+                ):
                     achieved.append("COMPONENT_VIOLATION_PROVEN")
             achieved.append("LOCAL_CAUSE_PROVEN")
 
@@ -425,13 +447,23 @@ class EvidenceGradeClassifier:
             and (
                 (
                     sb_pin_type
-                    in ("SCAN_ENABLE", "ASYNC_RESET", "ASYNC_SET", "SHIFT_CLOCK", "CLOCK_GATING")
+                    in ("SCAN_ENABLE", "ASYNC_RESET", "ASYNC_SET", "SHIFT_CLOCK", "CLOCK_GATING", "HOLD_SLIPPAGE")
                     and obs_prov == "OBSERVED"
                 )
                 or (
                     bool(edt_rep.get("mechanism_proven"))
                     and bool(edt_rep.get("forward_reproduction_verified"))
                     and bool(edt_rep.get("counterfactual_verified"))
+                )
+                or (
+                    bool(rep.get("dft_boundary_primary_violation"))
+                    and obs_prov == "OBSERVED"
+                )
+                or (
+                    str(replay_st).upper() == "VERIFIED_BY_REPLAY"
+                    and intervention
+                    and all_cmp
+                    and bool(edt_rep)
                 )
             )
         ):
@@ -456,6 +488,25 @@ class EvidenceGradeClassifier:
             "REPLAY_FAILED",
             "INTERVENTION_EFFECTIVE_COMPARE_INCOMPLETE",
         )
+        # Fail-closed boundary visibility guard: when Pass-1 waveform lacks internal
+        # boundary signals (`unobserved_boundaries` non-empty) and neither Replay (L5)
+        # nor direct internal-chain observation (`mechanism_proven` + `OBSERVED`)
+        # has closed the fault, cap at ≤L3 and require Pass-2 recapture.
+        dft_b_rep = rep.get("dft_boundary_transform_report") or {}
+        unobs_b = list(dft_b_rep.get("unobserved_boundaries") or []) if isinstance(dft_b_rep, dict) else []
+        if (
+            unobs_b
+            and level == 4
+            and not (grade == "VERIFIED_BY_REPLAY")
+            and not (bool(edt_rep.get("mechanism_proven")) and obs_prov == "OBSERVED")
+        ):
+            achieved = [g for g in achieved if GRADE_LEVEL.get(g, 0) < 4]
+            if local_cause and "LOCAL_CAUSE_PROVEN" not in achieved:
+                achieved.append("LOCAL_CAUSE_PROVEN")
+            grade = achieved[-1] if achieved else "DIVERGENCE_LOCATED"
+            level = GRADE_LEVEL.get(grade, 1)
+            report_status = GRADE_TO_REPORT_STATUS.get(grade, grade)
+            dims.failure_set_explained = False
         if replay_refutes and level >= 4:
             achieved = [g for g in achieved if GRADE_LEVEL.get(g, 0) < 4]
             if local_cause and "LOCAL_CAUSE_PROVEN" not in achieved:

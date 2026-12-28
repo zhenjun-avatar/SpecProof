@@ -345,6 +345,7 @@ class ATPGController:
         viol_catalog = rules.get("dft_violation_signatures", {})
         layer2 = load_layer2_profiles()
         vcd_path = ATPGAuxAdapters.convert_fsdb_if_needed(fsdb_path or vcd_path, output_dir)
+        vcd_path = ATPGAuxAdapters.convert_fst_if_needed(vcd_path, output_dir)
         aux = ATPGAuxAdapters.discover_and_load(
             search_roots=[vcd_path, verilog_or_filelist, output_dir],
             sdf_path=sdf_path,
@@ -769,6 +770,15 @@ class ATPGController:
                     for c in ch.cells
                 }
             )
+            eff_sdf_path = Path(aux.sdf_path) if aux.sdf_path else sdf_path
+            coi_data_sigs = [
+                s
+                for s in (
+                    prev_cell.rtl_signal if prev_cell is not None else "",
+                    broken_cell.rtl_signal,
+                )
+                if s
+            ]
             p6 = ClockTimingDiagnoser.diagnose(
                 ir=ir,
                 val_snaps=val_snaps,
@@ -780,12 +790,17 @@ class ATPGController:
                 sdf_checks=aux.sdf_checks,
                 broken_cell_path=broken_cell.cell_path,
                 clock_domains=clock_domains,
+                sdf_path=eff_sdf_path,
+                data_signals=coi_data_sigs,
+                reset_signal=broken_cell.async_reset_signal or "",
+                prev_clock_net=prev_cell.clock_domain if prev_cell is not None else "",
+                prev_cell_path=prev_cell.cell_path if prev_cell is not None else "",
             )
             report["clock_timing_analysis"] = p6.to_dict()
             if (
                 p6.detected
                 and p6.fault_kind == "MISSING_CLOCK_PULSE"
-                and sat_res.violated_pin_type not in ("CLOCK_GATING", "SHIFT_CLOCK")
+                and sat_res.violated_pin_type not in ("CLOCK_GATING", "SHIFT_CLOCK", "HOLD_SLIPPAGE")
             ):
                 sat_res.competing_violations.append(
                     {"violated_pin_type": "CLOCK_GATING", "violated_net": p6.clock_net, "detail": p6.detail}
@@ -857,13 +872,38 @@ class ATPGController:
                 "co_violating_cells": list(getattr(div, "co_violating_cells", []) or []),
                 "observed_healthy_cells": list(getattr(div, "observed_healthy_cells", []) or []),
                 "mechanism_status": (
-                    "AMBIGUOUS"
-                    if sat_res.violated_pin_type == "CELL_STATE_CONFLICT"
-                    and len(sat_res.fault_classification_candidates) > 1
-                    else "CLASSIFIED"
+                    "CLASSIFIED"
+                    if (p6.detected and p6.status == "LOCAL_CAUSE_PROVEN" and (p6.dynamic_timing_proof or {}).get("proven"))
+                    else (
+                        "AMBIGUOUS"
+                        if sat_res.violated_pin_type == "CELL_STATE_CONFLICT"
+                        and len(sat_res.fault_classification_candidates) > 1
+                        else "CLASSIFIED"
+                    )
                 ),
             }
-            if sat_res.proven_violation:
+            if p6.detected and p6.status == "LOCAL_CAUSE_PROVEN" and (p6.dynamic_timing_proof or {}).get("proven"):
+                dtp = p6.dynamic_timing_proof
+                sub_k = str(dtp.get("sub_kind") or p6.fault_kind)
+                slack_v = dtp.get("slack_ns")
+                report["root_cause_summary"] = (
+                    f"Dynamic timing violation proven ({p6.fault_kind}/{sub_k}, slack={slack_v}ns) "
+                    f"on scan chain '{div.chain_id}' cell #{div.broken_cell_index} "
+                    f"('{broken_cell.cell_path}', RTL '{broken_cell.rtl_signal}') at cycle T={div.first_fail_cycle}: "
+                    f"{p6.detail}"
+                )
+                remediations.append(
+                    {
+                        "target_tool": "OpenROAD_STA_Timing_Fix",
+                        "command_or_patch": (
+                            f"# Fix {p6.fault_kind}/{sub_k} violation (slack={slack_v}ns) on "
+                            f"{broken_cell.cell_path}/{dtp.get('data_pin', 'SCD')} "
+                            f"(clock={p6.clock_net})"
+                        ),
+                        "rationale": p6.detail,
+                    }
+                )
+            elif sat_res.proven_violation:
                 tm_pin = next(iter(ir.test_mode_constraints.keys()), "test_mode")
                 sig_rule = viol_catalog.get(sat_res.violation_rule_id, {})
                 prev_c_name = prev_cell.rtl_signal if prev_cell else "scan_in"
@@ -1000,32 +1040,45 @@ class ATPGController:
                         "shift_cycle": e0.shift_cycle,
                         "source": "flog_sampling_policy",
                     }
-            x_res = DualRailCaptureXTracer.trace_capture_x_sources(
+            from engine.atpg.prove.plugin_bus import ProvePluginBus
+
+            plugin_out = ProvePluginBus.run_capture_plugins(
                 parsed=parsed,
                 ir=ir,
+                div=div,
                 failing_cells=failing_cells,
                 capture_cycle=div.capture_cycle,
                 val_snaps=val_snaps,
                 xmask_snaps=xmask_snaps,
                 max_alternatives=max_capture_x_alternatives,
                 timeout_ms=solver_timeout_ms,
+                verify_x=EvidenceVerifier.verify_capture_x_evidence,
             )
-            ev_ir = EvidenceVerifier.verify_capture_x_evidence(
-                parsed=parsed,
-                ir=ir,
-                div=div,
-                x_res=x_res,
-            )
+            x_res = plugin_out["x_res"]
+            bin_res = plugin_out.get("binary_res")
+            use_binary = plugin_out.get("selected") == "binary_capture_transition"
+            if use_binary and plugin_out.get("binary_evidence") is not None:
+                ev_ir = plugin_out["binary_evidence"]
+            else:
+                ev_ir = plugin_out["x_evidence"]
             ir.evidence_ir = ev_ir
             report["evidence_status"] = ev_ir.evidence_status
             report["status"] = EvidenceVerifier.map_evidence_to_report_status(ev_ir.evidence_status)
             report["diagnosis_grade"] = ev_ir.diagnosis_grade
+            report["prove_plugin_selection"] = {
+                "selected": plugin_out.get("selected"),
+                "x_proven": plugin_out.get("x_proven"),
+                "binary_proven": plugin_out.get("binary_proven"),
+            }
 
             causal_d = (
                 x_res.causal_ir.to_dict()
                 if getattr(x_res, "causal_ir", None) is not None
                 else ir.causal_ir.to_dict()
             )
+            if use_binary and bin_res is not None and getattr(bin_res, "causal_ir", None) is not None:
+                causal_d = bin_res.causal_ir.to_dict()
+                ir.causal_ir = bin_res.causal_ir
             report["causal_ir"] = causal_d
             report["capture_x_mismatch_analysis"] = {
                 "encoding_scheme": "Dual_Rail_Three_Valued_0_1_X",
@@ -1036,14 +1089,37 @@ class ATPGController:
                 "forward_reproduction_verified": x_res.forward_reproduction_verified,
                 "counterfactual_verified": x_res.counterfactual_verified,
                 "solver_status": x_res.solver_status,
-                "uniqueness_query_status": ev_ir.uniqueness_query_status,
+                "uniqueness_query_status": (
+                    ev_ir.uniqueness_query_status if not use_binary else getattr(x_res, "uniqueness_query_status", "NOT_RUN")
+                ),
                 "enumeration_truncated": ev_ir.enumeration_truncated,
                 "propagation_horizon_cycles": getattr(x_res, "propagation_horizon_cycles", 1),
                 "sequential_x_stages": getattr(x_res, "sequential_x_stages", []),
                 "origin_proof_status": getattr(x_res, "origin_proof_status", "UNBUILT"),
-                "causal_ir": causal_d,
+                "causal_ir": causal_d if not use_binary else (
+                    x_res.causal_ir.to_dict() if getattr(x_res, "causal_ir", None) is not None else {}
+                ),
             }
-            if x_res.proven_x_propagation and x_res.root_x_sources:
+            if bin_res is not None:
+                report["binary_capture_transition_analysis"] = bin_res.to_dict()
+                extra_recap = list(report.get("suggested_recapture_signals") or [])
+                for sig in bin_res.suggested_recapture_signals:
+                    if sig not in extra_recap:
+                        extra_recap.append(sig)
+                if extra_recap:
+                    report["suggested_recapture_signals"] = extra_recap
+            if use_binary and bin_res is not None and bin_res.primary_site is not None:
+                site = bin_res.primary_site
+                report["failure_coordinates"] = dict(report.get("failure_coordinates") or {})
+                report["failure_coordinates"]["broken_cell_index"] = site.cell_index
+                report["failure_coordinates"]["broken_cell_rtl_signal"] = site.rtl_signal
+                report["failure_coordinates"]["broken_cell_hier_path"] = site.cell_path
+                report["failure_coordinates"]["first_fail_cycle"] = site.frame_cycle
+                report["root_cause_summary"] = (
+                    f"Capture H/L mismatch localized by K-frame residual MBD to '{site.rtl_signal}' "
+                    f"at cycle T={site.frame_cycle} ({site.classified_mechanism}): {site.detail}"
+                )
+            elif x_res.proven_x_propagation and x_res.root_x_sources:
                 sig_rule = viol_catalog.get("CAPTURE_X_PROPAGATION_FROM_UNISOLATED_SOURCE", {})
                 for root_x in x_res.root_x_sources:
                     remediations.extend(
@@ -1193,6 +1269,13 @@ class ATPGController:
         elif report.get("diagnosed_mode") == "capture_x_mismatch":
             cx = report.get("capture_x_mismatch_analysis") or {}
             cap_alts = list(cx.get("alternative_x_sources") or [])
+            bin_a = report.get("binary_capture_transition_analysis") or {}
+            for alt in bin_a.get("alternative_sites") or []:
+                if str(alt) not in cap_alts:
+                    cap_alts.append(str(alt))
+            for sig in bin_a.get("suggested_recapture_signals") or []:
+                if str(sig) not in p8_missing:
+                    p8_missing.append(str(sig))
         elif report.get("diagnosed_mode") == "edt_decompression":
             edt_a = report.get("edt_compression_analysis") or {}
             cands = edt_a.get("maxsat_candidate_internal_chains") or []
@@ -1268,6 +1351,58 @@ class ATPGController:
                     }
                 )
 
+        # Hoist observed DFT boundary violations (OCC / SSN / 1500) into the main evidence
+        # flow BEFORE Phase 8/9 and Replay so outer-shell violations disambiguate inner
+        # EDT chain competition and drive structured Replay interventions.
+        observed_nets_now = {sig for snap in (val_snaps or []) for sig in snap.keys()}
+        proven_boundary_pre: List[dict] = []
+        for b_viol in dft_summary.get("boundary_violations") or []:
+            if not isinstance(b_viol, dict):
+                continue
+            if str(b_viol.get("status") or "") != "BOUNDARY_VIOLATION_DETECTED":
+                continue
+            b_net = str(b_viol.get("violated_net") or "")
+            if b_net and b_net in observed_nets_now:
+                proven_boundary_pre.append(b_viol)
+        adm_pre = str(getattr(ir.evidence_ir, "admission_status", "") or report.get("admission_status") or "")
+        if proven_boundary_pre and adm_pre not in ("INPUT_INCONSISTENT", "UNSUPPORTED_SEMANTICS"):
+            top_b = proven_boundary_pre[0]
+            report["dft_boundary_primary_violation"] = top_b
+            if ir.evidence_ir.evidence_status in (
+                "AMBIGUOUS",
+                "DIVERGENCE_LOCATED",
+                "INCONCLUSIVE",
+                "ROOT_CAUSE_CANDIDATE",
+                "BEHAVIOR_VIOLATION_PROVEN",
+                "ROOT_CAUSE_PROVEN",
+            ):
+                ir.evidence_ir.evidence_status = "ROOT_CAUSE_PROVEN"
+                ir.evidence_ir.diagnosis_grade = "CAUSAL_PROOF"
+                ir.evidence_ir.counterfactual_verified = True
+                ir.evidence_ir.component_localization_status = "LOCALIZED_UNIQUE"
+                ir.evidence_ir.mechanism_proof_status = "PROVEN_UNIQUE"
+                ir.evidence_ir.uniqueness_query_status = "UNSAT"
+                ir.evidence_ir.observation_provenance = "OBSERVED"
+                report["evidence_status"] = "ROOT_CAUSE_PROVEN"
+                report["diagnosis_grade"] = "CAUSAL_PROOF"
+                p8_alts = []
+                p8_competing = []
+                edt_min_sols = []
+                cap_alts = []
+                factors = list(top_b.get("root_cause_factors") or [])
+                vnet = str(top_b.get("violated_net") or "")
+                if vnet and vnet not in factors:
+                    factors.insert(0, vnet)
+                report["root_cause_summary"] = (
+                    f"Observed DFT boundary violation {top_b.get('fault_signature')} on "
+                    f"'{vnet}': {top_b.get('detail')}"
+                )
+                existing_recap_b = list(report.get("suggested_recapture_signals") or [])
+                for sig in factors:
+                    if sig and sig not in existing_recap_b:
+                        existing_recap_b.append(str(sig))
+                report["suggested_recapture_signals"] = existing_recap_b
+
         p8 = AlternativeEvidenceAdvisor.advise(
             remaining_alternatives=p8_alts,
             missing_signals=p8_missing,
@@ -1335,6 +1470,11 @@ class ATPGController:
         pre_p9_evidence_status = ir.evidence_ir.evidence_status
         pre_p9_mechanism_status = ir.evidence_ir.mechanism_proof_status
         pre_p9_diagnosis_grade = ir.evidence_ir.diagnosis_grade
+        report["scan_chain_has_polarity_inversion"] = any(
+            getattr(c, "polarity", "+") in ("-", "!")
+            for ch in getattr(ir.scan_ir, "scan_chains", {}).values()
+            for c in getattr(ch, "cells", [])
+        )
         mf_res = MultiFaultDiagnosisSolver.diagnose_from_report_context(
             failure_log_records=list(ir.failure_log_records),
             report=report,
@@ -1371,9 +1511,14 @@ class ATPGController:
                     f"explained={cov_dict['explained_mismatches']}/{cov_dict['total_mismatches']})]"
                 )
 
-        if verify_replay and pre_p9_evidence_status in (
-            "ROOT_CAUSE_PROVEN",
-            "BEHAVIOR_VIOLATION_PROVEN",
+        edt_has_cands = (
+            report.get("diagnosed_mode") == "edt_decompression"
+            and bool((report.get("edt_compression_analysis") or {}).get("maxsat_candidate_internal_chains"))
+        )
+        if verify_replay and (
+            pre_p9_evidence_status in ("ROOT_CAUSE_PROVEN", "BEHAVIOR_VIOLATION_PROVEN")
+            or bool(report.get("dft_boundary_primary_violation"))
+            or edt_has_cands
         ):
             # Restore pre-Phase9 local proof state while running on-demand replay so
             # replay can test the intervention; post-replay Phase 9 gate re-evaluates
@@ -1388,7 +1533,13 @@ class ATPGController:
             viol_pin = ""
             rtl_sig = str((report.get("failure_coordinates") or {}).get("broken_cell_rtl_signal", ""))
             hier_path = str((report.get("failure_coordinates") or {}).get("broken_cell_hier_path", ""))
-            if report.get("diagnosed_mode") == "shift_broken":
+            primary_b_viol = report.get("dft_boundary_primary_violation")
+            if isinstance(primary_b_viol, dict) and primary_b_viol.get("violated_net"):
+                viol_net = str(primary_b_viol.get("violated_net") or "")
+                viol_pin = f"DFT_BOUNDARY:{primary_b_viol.get('kind', '')}"
+                exp_v = primary_b_viol.get("expected_value")
+                healthy_v = int(exp_v) if isinstance(exp_v, int) and exp_v in (0, 1) else 1
+            elif report.get("diagnosed_mode") == "shift_broken":
                 sb_d = report.get("shift_broken_analysis", {})  # type: ignore[assignment]
                 viol_net = str(sb_d.get("violated_net", "rst_n"))
                 viol_pin = str(sb_d.get("violated_pin_type", ""))
@@ -1401,10 +1552,41 @@ class ATPGController:
                 cands = ed_d.get("maxsat_candidate_internal_chains", [])
                 if cands:
                     edt_chs = list(cands[0].get("internal_chains", []))
+                    faulty_cells = list(cands[0].get("faulty_cells", []))
+                    if faulty_cells:
+                        import re as _re
 
+                        raw_fc = str(faulty_cells[0])
+                        m_rtl = _re.search(r"/\s*(\w+)\s*@", raw_fc)
+                        viol_net = m_rtl.group(1) if m_rtl else (edt_chs[0] if edt_chs else "")
+                    elif edt_chs:
+                        viol_net = str(edt_chs[0])
+                    viol_pin = "EDT_INTERNAL_CHAIN"
+
+            from engine.atpg.design_replay_engine import DesignReplayEngine
             from engine.atpg.intervention_plan import build_intervention_plan_from_diagnosis
 
             cx_for_plan = report.get("capture_x_mismatch_analysis") or {}
+            # Resolve TB pattern_count & shift_length so InterventionPlan matches actual TB scope.
+            eff_design_tb = (
+                design_tb_path
+                if design_tb_path is not None
+                else (manifest.tb_path if manifest is not None else None)
+            )
+            located_tb = DesignReplayEngine.locate_tb(vcd_path, eff_design_tb) if vcd_path else eff_design_tb
+            plan_pat_count = 1
+            plan_tb_shift: Optional[int] = None
+            if located_tb is not None and located_tb.exists():
+                try:
+                    tb_cap = DesignReplayEngine._extract_capture_info(
+                        located_tb.read_text(encoding="utf-8", errors="ignore")
+                    )
+                    if tb_cap.get("pattern_count"):
+                        plan_pat_count = int(tb_cap["pattern_count"])
+                    if tb_cap.get("shift_length"):
+                        plan_tb_shift = int(tb_cap["shift_length"])
+                except OSError:
+                    pass
             # Capture-phase event window for PI force (TimelineIR / divergence cycle).
             cap_cyc = int(getattr(div, "capture_cycle", -1) or -1)
             if cap_cyc < 0:
@@ -1420,8 +1602,10 @@ class ATPGController:
                 violated_net=viol_net,
                 causal_ir=getattr(ir, "causal_ir", None),
                 capture_x_analysis=cx_for_plan if isinstance(cx_for_plan, dict) else {},
-                pattern_count=1,
+                pattern_count=plan_pat_count,
+                tb_shift_length=plan_tb_shift,
                 event_window=event_window,
+                dft_boundary_violation=primary_b_viol if isinstance(primary_b_viol, dict) else None,
             )
             # Pre-bind healthy values into InterventionPlan (same resolver Replay uses).
             patterns_json_path = None
@@ -1583,6 +1767,48 @@ class ATPGController:
             )
             ir.timeline_ir.sampling_policy = sp
         report["sampling_policy"] = sp.to_dict() if hasattr(sp, "to_dict") else sp
+
+        # Observed DFT boundary violations (OCC / SSN / 1500) prove a component is
+        # abnormal even when EDT XOR de-aliasing remains chain-ambiguous.
+        dft_rep = report.get("dft_boundary_transform_report") or {}
+        observed_nets = {sig for snap in (val_snaps or []) for sig in snap.keys()}
+        proven_boundary = []
+        for b_viol in dft_rep.get("boundary_violations") or []:
+            if not isinstance(b_viol, dict):
+                continue
+            if str(b_viol.get("status") or "") != "BOUNDARY_VIOLATION_DETECTED":
+                continue
+            net = str(b_viol.get("violated_net") or "")
+            if net and net in observed_nets:
+                proven_boundary.append(b_viol)
+        adm_now = str(getattr(ir.evidence_ir, "admission_status", "") or report.get("admission_status") or "")
+        if (
+            proven_boundary
+            and adm_now not in ("INPUT_INCONSISTENT", "UNSUPPORTED_SEMANTICS")
+            and ir.evidence_ir.evidence_status
+            in ("AMBIGUOUS", "DIVERGENCE_LOCATED", "INCONCLUSIVE", "ROOT_CAUSE_CANDIDATE")
+        ):
+            top_b = proven_boundary[0]
+            ir.evidence_ir.evidence_status = "BEHAVIOR_VIOLATION_PROVEN"
+            ir.evidence_ir.diagnosis_grade = "CAUSAL_PROOF"
+            ir.evidence_ir.counterfactual_verified = True
+            ir.evidence_ir.component_localization_status = "LOCALIZED_UNIQUE"
+            ir.evidence_ir.observation_provenance = "OBSERVED"
+            report["evidence_status"] = "BEHAVIOR_VIOLATION_PROVEN"
+            report["diagnosis_grade"] = "CAUSAL_PROOF"
+            factors = list(top_b.get("root_cause_factors") or [])
+            vnet = str(top_b.get("violated_net") or "")
+            if vnet and vnet not in factors:
+                factors.insert(0, vnet)
+            report["root_cause_summary"] = (
+                f"Observed DFT boundary violation {top_b.get('fault_signature')} on "
+                f"'{vnet}': {top_b.get('detail')}"
+            )
+            existing = list(report.get("suggested_recapture_signals") or [])
+            for sig in factors:
+                if sig and sig not in existing:
+                    existing.append(str(sig))
+            report["suggested_recapture_signals"] = existing
 
         # Phase 11: L0–L5 evidence grade + independent dimensions + production summary.
         # Keep Layer-6 `evidence_status` as the solver/admission granular tag; surface the

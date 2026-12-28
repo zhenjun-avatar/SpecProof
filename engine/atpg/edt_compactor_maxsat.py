@@ -141,6 +141,15 @@ class EDTCompactorMaxSATSolver:
             )
             boundaries.append("UNREPORTED_EXT_CHANNELS_ASSUMED_PASS")
 
+        vcd_faulty, vcd_healthy = cls._observe_internal_shift_health(ir, val_snaps)
+        vcd_faulty = [tap for tap in vcd_faulty if tap in all_internal_taps]
+        vcd_healthy = [tap for tap in vcd_healthy if tap in all_internal_taps]
+        if vcd_faulty:
+            assumptions.append(
+                "Internal chain shift observations mark faulty compressed chains "
+                f"{vcd_faulty} and healthy siblings {vcd_healthy}."
+            )
+
         def _build_compactor_constraints(
             target_solver: z3.Solver | z3.Optimize,
             expect_observed_syndromes: bool = True,
@@ -155,6 +164,16 @@ class EDTCompactorMaxSATSolver:
                     v_err = z3.Bool(f"err_{p_id}_{tap}_cyc{c}")
                     c_err[(p_id, tap, c)] = v_err
                     target_solver.add(z3.Implies(v_err, c_fault[tap]))
+            # Only pin VCD-healthy siblings when at least one internal chain is
+            # observably shift-broken. A healthy internal shift with a failing
+            # XOR unload is an outer tap/compactor fault, not a chain stuck-at.
+            if vcd_faulty:
+                for tap in vcd_faulty:
+                    if tap in c_fault:
+                        target_solver.add(c_fault[tap])
+                for tap in vcd_healthy:
+                    if tap in c_fault and tap not in vcd_faulty:
+                        target_solver.add(z3.Not(c_fault[tap]))
 
             for p_id, c in pat_cycle_pairs:
                 for ch_obj in ext_channels:
@@ -431,6 +450,59 @@ class EDTCompactorMaxSATSolver:
                 c = chain.cells[idx]
                 return f"{cid}[cell={c.cell_index} / {c.rtl_signal} @ shift_cycle={shift_cycle}]"
         return f"{tap_name}[shift_cycle={shift_cycle}]"
+
+    @classmethod
+    def _observe_internal_shift_health(
+        cls,
+        ir: CanonicalScanIR,
+        val_snaps: List[Dict[str, int]] | None,
+    ) -> Tuple[List[str], List[str]]:
+        """
+        When compressed internal chain Q nets are present in the VCD, score the
+        scan-shift invariant on cells k>0. Cell 0 vs SI is ignored because EDT
+        head-pipeline / sample-edge alignment otherwise paints every chain broken.
+        """
+        faulty: List[str] = []
+        healthy: List[str] = []
+        if not val_snaps or len(val_snaps) < 3:
+            return faulty, healthy
+        se_sig = str(getattr(ir, "scan_enable_signal", "") or "")
+        se_act = int(getattr(ir, "scan_enable_active_val", 1) or 1)
+        for cid, chain in ir.scan_chains.items():
+            cells = list(chain.cells or [])
+            if len(cells) < 2:
+                continue
+            observed = False
+            cell_viol = {idx: 0 for idx in range(1, len(cells))}
+            cell_obs = {idx: 0 for idx in range(1, len(cells))}
+            for t in range(1, len(val_snaps)):
+                prev_s = val_snaps[t - 1]
+                curr_s = val_snaps[t]
+                if se_sig and (
+                    int(curr_s.get(se_sig, se_act)) != se_act
+                    or int(prev_s.get(se_sig, se_act)) != se_act
+                ):
+                    continue
+                for idx in range(1, len(cells)):
+                    q_sig = cells[idx].rtl_signal
+                    pq_sig = cells[idx - 1].rtl_signal
+                    if q_sig in curr_s:
+                        observed = True
+                    if q_sig not in curr_s or pq_sig not in prev_s:
+                        continue
+                    cell_obs[idx] += 1
+                    exp_b = int(prev_s[pq_sig]) & 1
+                    if getattr(cells[idx], "polarity", "+") != getattr(cells[idx - 1], "polarity", "+"):
+                        exp_b = 1 - exp_b
+                    if (int(curr_s[q_sig]) & 1) != exp_b:
+                        cell_viol[idx] += 1
+            if not observed:
+                continue
+            if any(cell_obs[idx] > 0 and cell_viol[idx] >= 5 for idx in cell_viol):
+                faulty.append(cid)
+            elif all(cell_viol[idx] <= 2 for idx in cell_viol):
+                healthy.append(cid)
+        return faulty, healthy
 
     @classmethod
     def _verify_internal_chain_vcd_mechanism(

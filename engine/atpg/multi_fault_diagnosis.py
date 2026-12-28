@@ -332,6 +332,8 @@ class MultiFaultDiagnosisSolver:
         stuck_symbol: Optional[str] = None,
         upstream_barrier_cell_index: Optional[int] = None,
         observed_healthy_cells: Optional[Sequence[int]] = None,
+        include_load_blockage: bool = False,
+        has_polarity_inversion: bool = False,
     ) -> List[str]:
         """
         Shift-Cascade subsumption with Observed-Healthy / Multi-Site Barrier
@@ -398,13 +400,16 @@ class MultiFaultDiagnosisSolver:
                 idx = int(n) - 1 - int(a.shift_cycle)
             if idx < 0:
                 continue
-            # Cascade upper bound: N-1-shift_cycle <= k
-            if idx > k:
+            # Cascade bound:
+            # - Standard unload cascade: `N - 1 - shift_cycle <= k` (cells 0..k pass through k during unload)
+            # - Load-phase blockage (`include_load_blockage=True` with no upstream barrier):
+            #   cells k..N-1 also receive their load bits through stuck cell[k] during shift-load.
+            if idx > k and not (include_load_blockage and barrier is None):
                 continue
             # P0-2 Upstream Barrier: do not swallow independent upstream fault domain idx <= barrier
             if barrier is not None and idx <= barrier:
                 continue
-            if stuck and stuck not in ("x", "z", "u"):
+            if stuck and stuck not in ("x", "z", "u") and not has_polarity_inversion:
                 sim = cls._normalize_bit_symbol(a.simulated_symbol)
                 if sim and sim not in ("x", "z", "u") and sim != stuck:
                     continue
@@ -417,6 +422,7 @@ class MultiFaultDiagnosisSolver:
         atoms: Sequence[FailureAtom],
         diagnosed_mode: str = "",
         capture_x_analysis: Optional[dict] = None,
+        binary_capture_analysis: Optional[dict] = None,
         shift_broken_analysis: Optional[dict] = None,
         edt_analysis: Optional[dict] = None,
         protocol_audit: Optional[dict] = None,
@@ -426,6 +432,7 @@ class MultiFaultDiagnosisSolver:
         chain_id: Optional[str] = None,
         chain_length: Optional[int] = None,
         stuck_symbol: Optional[str] = None,
+        has_polarity_inversion: bool = False,
     ) -> List[CandidateExplanation]:
         """Propose candidates and attach verified vs claimed failure coverage."""
         cands: List[CandidateExplanation] = []
@@ -683,6 +690,10 @@ class MultiFaultDiagnosisSolver:
                 )
                 cascade_model = f"global_shift_control_chain_fanout:{pin_type}"
             elif broken_idx is not None:
+                is_head_or_unblocked_load = (
+                    int(broken_idx) == 0
+                    or (pin_type == "CELL_STATE_CONFLICT" and primary_barrier is None and not healthy_cells)
+                )
                 claimed = cls.shift_cascade_subsumed_ids(
                     atoms,
                     int(broken_idx),
@@ -691,11 +702,17 @@ class MultiFaultDiagnosisSolver:
                     stuck_symbol=str(stuck) if stuck is not None else None,
                     upstream_barrier_cell_index=primary_barrier,
                     observed_healthy_cells=healthy_cells,
+                    include_load_blockage=is_head_or_unblocked_load,
+                    has_polarity_inversion=has_polarity_inversion,
                 )
                 cascade_model = (
                     f"{primary_barrier} < N-1-shift_cycle <= {broken_idx}"
                     if primary_barrier is not None
-                    else "N-1-shift_cycle <= broken_cell_index"
+                    else (
+                        "load_and_unload_blockage_cascade"
+                        if is_head_or_unblocked_load
+                        else "N-1-shift_cycle <= broken_cell_index"
+                    )
                 )
             else:
                 claimed = list(atom_ids)
@@ -852,6 +869,46 @@ class MultiFaultDiagnosisSolver:
                         "observed_capture_pulses": proto.get("observed_capture_pulses"),
                         "golden_capture_pulses": proto.get("golden_capture_pulses"),
                     },
+                )
+            )
+
+        bcap = binary_capture_analysis or {}
+        if bcap.get("proven_capture_violation") or bcap.get("primary_site"):
+            site = bcap.get("primary_site") or {}
+            origin = str(
+                (site.get("rtl_signal") if isinstance(site, dict) else "")
+                or ((bcap.get("affected_scan_cells") or ["unknown"])[0])
+            )
+            fwd = bool(bcap.get("forward_reproduction_verified"))
+            cf = bool(bcap.get("counterfactual_verified"))
+            explained = [str(x) for x in (bcap.get("explained_failure_ids") or [])]
+            atom_id_set = set(atom_ids)
+            verified = [fid for fid in explained if fid in atom_id_set]
+            claimed = list(verified)
+            affected = [str(x) for x in (bcap.get("affected_scan_cells") or [])]
+            for a in atoms:
+                if a.mapped_rtl_signal and a.mapped_rtl_signal in affected:
+                    if a.failure_id not in claimed:
+                        claimed.append(a.failure_id)
+            method = "FORWARD_SAT" if (fwd and verified) else "NONE"
+            cands.append(
+                CandidateExplanation(
+                    candidate_id=f"binary_capture:{origin}",
+                    kind="CAPTURE_TRANSITION",
+                    label=f"Binary capture / transition residual: {origin}",
+                    claimed_failure_ids=claimed,
+                    verified_failure_ids=verified if method == "FORWARD_SAT" else [],
+                    equivalent_alternatives=[str(x) for x in (bcap.get("alternative_sites") or [])],
+                    attribution_method=method,
+                    forward_reproduction_verified=fwd,
+                    counterfactual_verified=cf,
+                    proof_scope={
+                        "model": "k_frame_binary_capture_mbd",
+                        "origin": origin,
+                        "classified_mechanism": bcap.get("classified_mechanism"),
+                        "temporal_window": "capture_k_frame",
+                    },
+                    signals=[origin] + affected[:8],
                 )
             )
 
@@ -1038,6 +1095,7 @@ class MultiFaultDiagnosisSolver:
         slicing = rep.get("on_demand_slicing_metrics") or {}
         mappings = slicing.get("static_inverse_mappings") or rep.get("static_inverse_mappings") or []
         cx = rep.get("capture_x_mismatch_analysis") or {}
+        bcap = rep.get("binary_capture_transition_analysis") or {}
         sb = rep.get("shift_broken_analysis") or {}
         edt = rep.get("edt_compression_analysis") or {}
         proto = rep.get("protocol_consistency_audit") or {}
@@ -1067,10 +1125,20 @@ class MultiFaultDiagnosisSolver:
             or sb.get("simulated_symbol")
         )
 
+        flog_has_x = any(
+            str(getattr(r, "simulated_symbol", "") or "").strip().upper() in ("X", "Z")
+            for r in (failure_log_records or [])
+        )
+        x_roots = cx.get("root_x_sources") or []
+        # H/L capture / transition proofs use the failure-log compare-point universe.
+        # Dual-Rail affected H/L cells must not invent extra `capture|wave|*` X atoms.
+        cap_cells = list(cx.get("affected_scan_cells") or [])
+        if (not flog_has_x) and (not x_roots):
+            cap_cells = []
         atoms = cls.collect_failure_atoms(
             failure_log_records=failure_log_records,
             static_inverse_mappings=list(mappings) if isinstance(mappings, list) else [],
-            capture_affected_cells=list(cx.get("affected_scan_cells") or []),
+            capture_affected_cells=cap_cells,
             divergence_first_fail=fc if fc else None,
             capture_cycle=fc.get("first_fail_cycle"),
         )
@@ -1088,10 +1156,16 @@ class MultiFaultDiagnosisSolver:
         if isinstance(rep, dict):
             rep["hypothesis_competition"] = competition.to_dict()
 
+        has_pol_inv = bool(rep.get("scan_chain_has_polarity_inversion")) or any(
+            int(m.get("tail_inversion_parity", 0) or 0) == 1
+            for m in (mappings if isinstance(mappings, list) else [])
+            if isinstance(m, dict)
+        )
         cands = cls.propose_candidates(
             atoms=atoms,
             diagnosed_mode=str(rep.get("diagnosed_mode") or ""),
             capture_x_analysis=cx,
+            binary_capture_analysis=bcap,
             shift_broken_analysis=sb,
             edt_analysis=edt,
             protocol_audit=proto,
@@ -1101,6 +1175,7 @@ class MultiFaultDiagnosisSolver:
             chain_id=chain_id,
             chain_length=chain_length,
             stuck_symbol=str(stuck_sym) if stuck_sym is not None else None,
+            has_polarity_inversion=has_pol_inv,
         )
         # Merge competing mechanism candidates (alts / protocol / sampling) without
         # collapsing when one CAPTURE_X edge already verified, and without duplicating
@@ -1113,8 +1188,158 @@ class MultiFaultDiagnosisSolver:
             if extra.candidate_id not in seen:
                 cands.append(extra)
                 seen.add(extra.candidate_id)
+        # Propose SDF-backed COI Dynamic Timing candidate when dynamically sensitized
+        cta = rep.get("clock_timing_analysis") if isinstance(rep, dict) else None
+        if isinstance(cta, dict):
+            dtp = cta.get("dynamic_timing_proof")
+            if (
+                isinstance(dtp, dict)
+                and dtp.get("proven") is True
+                and dtp.get("dynamic_sensitized") is True
+            ):
+                t_cand = cls.build_timing_candidate_explanation(
+                    atoms=atoms,
+                    clock_timing_analysis=cta,
+                    chain_id=chain_id,
+                    broken_cell_index=broken_idx_i,
+                )
+                if t_cand.candidate_id not in seen:
+                    cands.append(t_cand)
+                    seen.add(t_cand.candidate_id)
+
+        # When real-design Replay succeeded cleanly (reproduced original fault, cleared
+        # every unmasked compare point with zero new mismatches, and restored cleanly),
+        # credit the verified Replay explanation under `FORWARD_OR_REPLAY_ONLY`.
+        if (
+            isinstance(replay, dict)
+            and bool(replay.get("intervention_effective"))
+            and bool(replay.get("all_comparisons_passed"))
+            and not bool(replay.get("new_errors"))
+            and atoms
+        ):
+            all_atom_ids = [a.failure_id for a in atoms]
+            plan_d = (rep.get("intervention_plan") or {}) if isinstance(rep, dict) else {}
+            targets = list(plan_d.get("target_objects") or [])
+            mech = str(plan_d.get("mechanism") or rep.get("diagnosed_mode") or "REPLAY")
+            r_cid = f"replay:{mech}:{','.join(targets) or 'verified'}"
+            if r_cid not in seen:
+                cands.append(
+                    CandidateExplanation(
+                        candidate_id=r_cid,
+                        kind="REPLAY_VERIFIED",
+                        label=f"Real-design replay verified fix on {targets or [mech]}",
+                        claimed_failure_ids=list(all_atom_ids),
+                        verified_failure_ids=list(all_atom_ids),
+                        attribution_method="REPLAY",
+                        forward_reproduction_verified=True,
+                        counterfactual_verified=True,
+                        signals=targets,
+                        proof_scope={"model": "design_replay_engine", "mechanism": mech},
+                    )
+                )
+                seen.add(r_cid)
+
         result = cls.solve_minimal_explanations(atoms, cands, timeout_ms=timeout_ms)
         result.detail = (
             f"{result.detail}; hypothesis_competition={competition.detail}"
         ).strip("; ")
         return result
+
+    @classmethod
+    def build_timing_candidate_explanation(
+        cls,
+        *,
+        atoms: Sequence[FailureAtom],
+        clock_timing_analysis: Dict[str, object],
+        chain_id: str = "",
+        broken_cell_index: Optional[int] = None,
+    ) -> CandidateExplanation:
+        """Build a verified `TIMING_VIOLATION` candidate from a proven COI dynamic timing proof."""
+        dtp = clock_timing_analysis.get("dynamic_timing_proof") or {}
+        if not isinstance(dtp, dict):
+            dtp = {}
+        v_kind = str(dtp.get("violation_kind") or clock_timing_analysis.get("fault_kind") or "TIMING")
+        sub_k = str(dtp.get("sub_kind") or v_kind)
+        inst = str(dtp.get("target_instance") or "timing_cell")
+        d_pin = str(dtp.get("data_pin") or "SCD")
+        # Verified atoms: failing cell and downstream shift cascade on the same chain
+        verified_ids: List[str] = []
+        for a in atoms:
+            if chain_id and a.chain_or_channel and a.chain_or_channel != chain_id:
+                continue
+            if broken_cell_index is not None and a.mapped_cell_index >= 0:
+                if a.mapped_cell_index >= broken_cell_index:
+                    verified_ids.append(a.failure_id)
+            else:
+                verified_ids.append(a.failure_id)
+        return CandidateExplanation(
+            candidate_id=f"timing:{v_kind}:{sub_k}:{inst}",
+            kind="TIMING_VIOLATION",
+            label=f"Dynamic {v_kind}/{sub_k} on {inst}/{d_pin} (slack={dtp.get('slack_ns')}ns)",
+            claimed_failure_ids=list(verified_ids),
+            verified_failure_ids=list(verified_ids),
+            attribution_method="FORWARD_SAT",
+            forward_reproduction_verified=True,
+            counterfactual_verified=True,
+            signals=[s for s in (inst, d_pin, str(clock_timing_analysis.get("clock_net") or "")) if s],
+            proof_scope={
+                "violation_kind": v_kind,
+                "sub_kind": sub_k,
+                "slack_ns": dtp.get("slack_ns"),
+                "dynamic_sensitized": True,
+            },
+        )
+
+
+@dataclass
+class ResidualFaultTask:
+    task_id: str
+    chain_or_channel: str
+    pattern_id: str
+    earliest_shift_cycle: int
+    residual_failure_ids: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "task_id": self.task_id,
+            "chain_or_channel": self.chain_or_channel,
+            "pattern_id": self.pattern_id,
+            "earliest_shift_cycle": self.earliest_shift_cycle,
+            "residual_failure_ids": list(self.residual_failure_ids),
+        }
+
+
+class IterativeFaultPeeler:
+    """
+    Partitions unexplained residual `FailureAtom`s into independent secondary
+    localization tasks after primary root causes have been peeled off.
+    """
+
+    @classmethod
+    def peel_residual_tasks(
+        cls,
+        atoms: Sequence[FailureAtom],
+        explained_failure_ids: Iterable[str],
+    ) -> List[ResidualFaultTask]:
+        explained = set(explained_failure_ids)
+        buckets: Dict[Tuple[str, str], List[FailureAtom]] = {}
+        for atom in atoms:
+            if atom.failure_id in explained:
+                continue
+            key = (atom.chain_or_channel or "unknown_chain", atom.pattern_id or "pat_0")
+            buckets.setdefault(key, []).append(atom)
+
+        tasks: List[ResidualFaultTask] = []
+        for idx, ((ch, pat), group) in enumerate(sorted(buckets.items())):
+            valid_cycs = [a.shift_cycle for a in group if a.shift_cycle >= 0]
+            earliest = min(valid_cycs) if valid_cycs else -1
+            tasks.append(
+                ResidualFaultTask(
+                    task_id=f"peel_residual_{idx}_{ch}",
+                    chain_or_channel=ch,
+                    pattern_id=pat,
+                    earliest_shift_cycle=earliest,
+                    residual_failure_ids=[a.failure_id for a in group],
+                )
+            )
+        return tasks

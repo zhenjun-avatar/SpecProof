@@ -80,9 +80,10 @@ def load_diagnosis_bundle(bundle_path: Path, *, base_dir: Optional[Path] = None)
         raise ValueError("bundle requires rtl or filelist")
     vcd = _p("vcd", required=False)
     fsdb = _p("fsdb", required=False)
-    if vcd is None and fsdb is None:
-        raise ValueError("bundle missing required field: vcd (or fsdb)")
-    eff_vcd = vcd if vcd is not None else fsdb
+    fst = _p("fst", required=False)
+    if vcd is None and fsdb is None and fst is None:
+        raise ValueError("bundle missing required field: vcd (or fst / fsdb)")
+    eff_vcd = vcd if vcd is not None else (fst if fst is not None else fsdb)
     assert eff_vcd is not None
 
     fields = {

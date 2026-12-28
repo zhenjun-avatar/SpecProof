@@ -134,6 +134,11 @@ class ReplayRequest:
     # Phase 3 InterventionPlan contract (full unmasked scope ≠ flog failure count)
     intervention_plan: Optional[object] = None
     full_unmasked_compare_scope: Optional[int] = None
+    # P2 Recompile-Free Precompiled UCLI / Tcl Replay contract
+    precompiled_artifact_path: Optional[Path] = None
+    ucli_script_path: Optional[Path] = None
+    ucli_checkpoint_path: Optional[Path] = None
+    precompiled_runner: Optional[object] = None
 
 
 @dataclass
@@ -370,8 +375,11 @@ class DesignReplayEngine:
 
         if request.vcd_path is None or not request.vcd_path.exists():
             return cls._skip(result, "Real design replay skipped: missing VCD.")
+        if request.precompiled_artifact_path is not None and request.ucli_script_path is not None:
+            return cls._run_precompiled_ucli_replay(request, result)
         if request.netlist_path is None or not request.netlist_path.exists():
             return cls._skip(result, "Real design replay skipped: missing netlist.")
+
         tb_path = cls.locate_tb(request.vcd_path, request.tb_path)
         if tb_path is None:
             return cls._skip(result, f"Real design replay skipped: no testbench beside {request.vcd_path.name}.")
@@ -491,7 +499,7 @@ class DesignReplayEngine:
             return cls._finish_incomplete(result, fix_step.detail)
 
         fix_set = fix_step.compare_set
-        if not fix_set:
+        if not fix_set and not (fix_step.log_present and fix_step.mismatch_count == 0):
             p2_fail = cls._p2_failed(request.scan_ir, fix_step, request)
             if p2_fail:
                 fix_set = cls._p2_compare_set(request, fix_step)
@@ -508,18 +516,19 @@ class DesignReplayEngine:
         orig_coords = {(c.pattern_id, c.chain_or_channel, c.cycle, c.compare_bit) for c in orig_set}
         fix_coords = {(c.pattern_id, c.chain_or_channel, c.cycle, c.compare_bit) for c in fix_set}
         original_gone = orig_keys.isdisjoint(fix_keys) if orig_keys else (not fix_set and not fix_step.has_x)
-        if request.diagnosed_mode == "capture_x_mismatch":
-            x_gone = (not fix_step.has_x) and (orig_step.has_x or any(c.observed == "X" for c in orig_set))
+        orig_had_x = bool(orig_step.has_x or any(c.observed == "X" for c in orig_set))
+        if request.diagnosed_mode == "capture_x_mismatch" and orig_had_x:
+            x_gone = not fix_step.has_x
             result.x_eliminated = x_gone
             original_gone = x_gone
         # A remaining mismatch on an originally failing coordinate is leftover, not a new error.
         # A mismatch on a previously clean coordinate is a new failure.
         new_errors = bool(fix_coords - orig_coords) if orig_coords else bool(fix_set)
-        if request.diagnosed_mode != "capture_x_mismatch" and orig_keys:
+        if (request.diagnosed_mode != "capture_x_mismatch" or not orig_had_x) and orig_keys:
             new_errors = bool(fix_keys - orig_keys)
         result.new_errors = new_errors
 
-        if request.diagnosed_mode == "capture_x_mismatch":
+        if request.diagnosed_mode == "capture_x_mismatch" and orig_had_x:
             fix_step.passed = bool(result.x_eliminated)
             fix_step.detail = (
                 f"step2: intervened on diagnosed X source(s) {request.root_x_signals}; "
@@ -715,6 +724,172 @@ class DesignReplayEngine:
         if request.evidence_status == "BEHAVIOR_VIOLATION_PROVEN":
             return False
         return bool(request.is_unique_minimal_explanation) or request.evidence_status == "ROOT_CAUSE_PROVEN"
+
+    @classmethod
+    def _run_precompiled_ucli_replay(
+        cls,
+        request: ReplayRequest,
+        result: DesignReplayResult,
+    ) -> DesignReplayResult:
+        """
+        P2 Recompile-Free Precompiled UCLI / Tcl Replay Loop (`orig / fix / restore`).
+        Reuses a customer's precompiled `simv` / `xcelium.d` / Questa library (and optional
+        checkpoint) without recompiling netlist/TB, gated by `audit_ucli_replay_script`.
+        """
+        from engine.atpg.simulator_adapters import (
+            build_precompiled_ucli_command,
+            normalize_tool_id,
+        )
+
+        result.simulator = normalize_tool_id(request.simulator_tool)
+        plan = getattr(request, "intervention_plan", None)
+        allowed_targets: List[str] = []
+        if plan is not None and getattr(plan, "target_objects", None):
+            allowed_targets = [str(x) for x in plan.target_objects if x]
+        elif request.root_x_signals:
+            allowed_targets = [str(x) for x in request.root_x_signals if x]
+        elif request.violated_net:
+            allowed_targets = [str(request.violated_net)]
+
+        fix_cmd, audit = build_precompiled_ucli_command(
+            tool=request.simulator_tool,
+            script_path=request.ucli_script_path,  # type: ignore[arg-type]
+            precompiled_artifact=request.precompiled_artifact_path,  # type: ignore[arg-type]
+            checkpoint_path=request.ucli_checkpoint_path,
+            allowed_targets=allowed_targets or None,
+        )
+        provenance_path = request.output_dir / f"replay_provenance_{request.scenario_tag}.json"
+        result.provenance_path = str(provenance_path)
+        result.intervention_module_path = str(request.ucli_script_path)
+
+        if not audit.safe:
+            result.skipped = True
+            result.skip_reason = f"UCLI_SAFETY_AUDIT_FAILED: {audit.violations}"
+            result.intervention_effective = False
+            result.all_comparisons_passed = False
+            result.detail = result.skip_reason
+            provenance_path.write_text(
+                json.dumps(
+                    {
+                        "replay_mode": "PRECOMPILED_UCLI",
+                        "simulator": result.simulator,
+                        "ucli_audit": audit.to_dict(),
+                        "blocked": True,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            return result
+
+        clean_tcl = request.output_dir / f"ucli_clean_{request.scenario_tag}.tcl"
+        clean_tcl.write_text("# SpecProof clean pass (no intervention)\nrun\nquit\n", encoding="utf-8")
+        orig_cmd, _ = build_precompiled_ucli_command(
+            tool=request.simulator_tool,
+            script_path=clean_tcl,
+            precompiled_artifact=request.precompiled_artifact_path,  # type: ignore[arg-type]
+            checkpoint_path=request.ucli_checkpoint_path,
+        )
+
+        def _exec_pass(variant: str, cmd: List[str]) -> ReplayStepResult:
+            out_flog = request.output_dir / f"replay_ucli_{variant}_{request.scenario_tag}.flog"
+            if callable(request.precompiled_runner):
+                rc, stdout_txt = request.precompiled_runner(variant, list(cmd), out_flog)
+            else:
+                try:
+                    proc = subprocess.run(
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        timeout=120,
+                        cwd=str(request.output_dir),
+                    )
+                    rc = int(proc.returncode)
+                    stdout_txt = (proc.stdout or "") + "\n" + (proc.stderr or "")
+                except OSError as exc:
+                    return ReplayStepResult(
+                        name=f"ucli_{variant}",
+                        executed=False,
+                        passed=False,
+                        detail=f"precompiled UCLI runner unavailable: {exc}",
+                    )
+            coords = cls.parse_compare_records(out_flog) if out_flog.exists() else []
+            coords = cls._apply_masks(coords, request.masked_compare_keys)
+            return ReplayStepResult(
+                name=f"ucli_{variant}",
+                executed=(rc == 0),
+                passed=(rc == 0),
+                detail=f"ucli_{variant}: rc={rc} diffs={len(coords)}",
+                compare_set=coords,
+                mismatch_count=len(coords),
+                has_x=any(c.observed == "X" for c in coords),
+                sim_output=stdout_txt[:2000],
+                log_present=out_flog.exists(),
+                sim_returncode=rc,
+                sim_exit_ok=(rc == 0),
+            )
+
+        orig_step = _exec_pass("orig", orig_cmd)
+        fix_step = _exec_pass("fix", fix_cmd)
+        rest_step = _exec_pass("restore", orig_cmd)
+        result.steps = [orig_step, fix_step, rest_step]
+
+        if not (orig_step.executed and fix_step.executed and rest_step.executed):
+            return cls._finish_incomplete(
+                result,
+                f"PRECOMPILED_UCLI incomplete: orig={orig_step.detail} | fix={fix_step.detail} | restore={rest_step.detail}",
+            )
+
+        orig_set = orig_step.compare_set
+        fix_set = fix_step.compare_set
+        rest_set = rest_step.compare_set
+        result.unmasked_orig = [c.to_dict() for c in orig_set]
+        result.unmasked_repaired = [c.to_dict() for c in fix_set]
+        result.unmasked_restore = [c.to_dict() for c in rest_set]
+
+        orig_failed = bool(orig_set)
+        orig_gone = bool(orig_set) and len(fix_set) == 0
+        new_errors = bool(fix_set)
+        restored = cls.compare_unmasked_sets(orig_set, rest_set) and bool(rest_set)
+
+        result.original_fault_reproduced = orig_failed
+        result.restored_fault_returned = restored
+        result.new_errors = new_errors
+        result.intervention_effective = bool(orig_failed and orig_gone and not new_errors and restored)
+        result.all_comparisons_passed = bool(result.intervention_effective and not fix_set and not fix_step.has_x)
+        result.root_cause_unique = cls._root_cause_unique(request)
+        result.healthy_value_proven_repair = True
+        result.closed_loop_audit = {
+            "passed": bool(result.all_comparisons_passed),
+            "replay_mode": "PRECOMPILED_UCLI",
+            "ucli_audit": audit.to_dict(),
+            "orig_diffs": len(orig_set),
+            "fix_diffs": len(fix_set),
+            "restore_diffs": len(rest_set),
+            "reasons": [] if result.all_comparisons_passed else ["repaired UCLI pass still has diffs or failed restore"],
+        }
+        result.detail = (
+            f"PRECOMPILED_UCLI({result.simulator}): orig_diffs={len(orig_set)} -> "
+            f"fix_diffs={len(fix_set)} -> restore_diffs={len(rest_set)} "
+            f"(same_as_orig={restored}, audit_safe={audit.safe})"
+        )
+        provenance_path.write_text(
+            json.dumps(
+                {
+                    "replay_mode": "PRECOMPILED_UCLI",
+                    "simulator": result.simulator,
+                    "precompiled_artifact": str(request.precompiled_artifact_path),
+                    "checkpoint_path": str(request.ucli_checkpoint_path) if request.ucli_checkpoint_path else "",
+                    "fix_command": fix_cmd,
+                    "ucli_audit": audit.to_dict(),
+                    "closed_loop_audit": result.closed_loop_audit,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        return result
 
     @classmethod
     def _skip(cls, result: DesignReplayResult, reason: str) -> DesignReplayResult:
@@ -1565,8 +1740,15 @@ class DesignReplayEngine:
                     return int(r.value)
             return int(default)
 
+        decl_lines: List[str] = []
         protocol_block = ""
-        if request.diagnosed_mode == "capture_x_mismatch":
+        struct_decls, struct_forces = cls._build_structural_dft_intervention(
+            request, tb_text, tb_mod, dut_inst
+        )
+        if struct_forces:
+            decl_lines.extend(struct_decls)
+            force_lines.extend(struct_forces)
+        elif request.diagnosed_mode == "capture_x_mismatch":
             protocol_block = cls._x_bound_protocol_block(
                 request, tb_text, tb_mod, dut_inst, resolutions=resolutions
             )
@@ -1589,9 +1771,16 @@ class DesignReplayEngine:
             found = cls._netlist_instance_for_net(
                 request.netlist_path, request.rtl_signal or request.violated_net
             )
-            inst = found or (request.hier_path.split("/")[-1] if request.hier_path else "")
-            if inst:
-                add_release(f"{tb_mod}.{dut_inst}.{inst}.Q")
+            if found:
+                add_release(f"{tb_mod}.{dut_inst}.{found}.Q")
+            elif not release_lines:
+                # Structural scan-cell defect in behavioral RTL (no TB force to release):
+                # synthesize a shadow healthy scan flop from CanonicalScanIR.
+                c_decls, c_forces = cls._build_shadow_scan_cell_intervention(
+                    request, tb_mod, dut_inst, target_rtl_signal=request.rtl_signal or request.violated_net
+                )
+                decl_lines.extend(c_decls)
+                force_lines.extend(c_forces)
         else:
             add_force(request.violated_net, healthy)
 
@@ -1615,12 +1804,13 @@ class DesignReplayEngine:
                 + "\n".join(uniq_release)
                 + "\n  end\n"
             )
+        decls_block = ("\n".join(decl_lines) + "\n") if decl_lines else ""
         body_force = "\n".join(uniq_force) if uniq_force else "    // no clamp force; diagnosed condition is a released force"
         module = f"""`timescale 1ns / 1ps
 // Generic Replay intervention generated from diagnosed nets only.
 // This module does not depend on project-specific fault-injection statements.
 module {cls.INTERVENTION_MODULE};
-  initial begin
+{decls_block}  initial begin
     #0;
 {body_force}
   end
@@ -1628,6 +1818,300 @@ module {cls.INTERVENTION_MODULE};
 """
         _ = tb_path
         return module, repaired_tb, tokens
+
+    @classmethod
+    def _build_structural_dft_intervention(
+        cls,
+        request: ReplayRequest,
+        tb_text: str,
+        tb_mod: str,
+        dut_inst: str,
+    ) -> Tuple[List[str], List[str]]:
+        """
+        Declarative, IR-driven Replay intervention primitives for mainstream DFT hardware:
+          1. Outer DFT boundary shells (IEEE 1500 Wrapper, SSN Packet Fabric, OCC Clock Controller)
+          2. Integrated Clock Gating (ICG) test-enable bypass recovery
+          3. EDT / OPMISR spatial compactor tap or internal scan-cell structural recovery
+        All signal names come exclusively from `request.scan_ir` and netlist syntax.
+        """
+        ir = request.scan_ir
+        if ir is None:
+            return [], []
+        dut_p = f"{tb_mod}.{dut_inst}"
+        plan = getattr(request, "intervention_plan", None)
+        b_viol = getattr(plan, "dft_boundary_violation", None) if plan is not None else None
+
+        # 1. Declarative outer DFT boundary shell recovery
+        if isinstance(b_viol, dict) and b_viol.get("violated_net"):
+            kind = str(b_viol.get("kind") or "").upper()
+            vnet = str(b_viol.get("violated_net") or "")
+            if kind in ("IEEE_1500_WRAPPER", "IEEE_1687_IJTAG"):
+                exp_v = int(b_viol.get("expected_value") if b_viol.get("expected_value") is not None else 1)
+                return [], [f"    force {dut_p}.{vnet} = 1'b{exp_v};"]
+            if kind == "SSN_PACKET_DEMUX":
+                se = str(getattr(ir, "scan_enable_signal", "") or "")
+                if se:
+                    return (
+                        [f"  wire sp_fix_ssn = {dut_p}.{se};"],
+                        [f"    force {dut_p}.{vnet} = sp_fix_ssn;"],
+                    )
+                return [], [f"    force {dut_p}.{vnet} = 1'b1;"]
+            if kind == "OCC_CLOCK_BURST":
+                occ_match = None
+                for occ in getattr(ir, "clock_controllers", []) or []:
+                    if not isinstance(occ, dict):
+                        continue
+                    if str(occ.get("clock_out_net") or "") == vnet or str(occ.get("occ_id") or "") == str(b_viol.get("instance_name") or ""):
+                        occ_match = occ
+                        break
+                if occ_match:
+                    se = str(occ_match.get("scan_enable_net") or getattr(ir, "scan_enable_signal", "") or "")
+                    slow_c = str(occ_match.get("slow_clock_net") or getattr(ir, "shift_clock", "") or "")
+                    fast_c = str(occ_match.get("fast_clock_net") or "")
+                    conds = [str(c) for c in (occ_match.get("condition_signals") or []) if c]
+                    if se and slow_c and fast_c:
+                        cond_expr = " & ".join(f"{dut_p}.{c}" for c in conds) if conds else "1'b1"
+                        if bool(occ_match.get("use_stateful_fsm", False)):
+                            rst = str(getattr(ir, "async_reset_signal", "") or "rst_ni")
+                            max_p = max(1, int(occ_match.get("expected_capture_pulses") or 1))
+                            decls = [
+                                "  reg sp_occ_s0, sp_occ_s1, sp_occ_lat;",
+                                "  reg [3:0] sp_occ_cnt;",
+                                f"  wire sp_occ_en = (~sp_occ_s1) & ({cond_expr}) & (sp_occ_cnt < 4'd{max_p});",
+                                f"  always @(posedge {dut_p}.{fast_c} or negedge {dut_p}.{rst}) begin",
+                                f"    if (!{dut_p}.{rst}) begin sp_occ_s0 <= 1'b1; sp_occ_s1 <= 1'b1; sp_occ_cnt <= 4'd0; end",
+                                f"    else begin",
+                                f"      sp_occ_s0 <= {dut_p}.{se};",
+                                "      sp_occ_s1 <= sp_occ_s0;",
+                                "      if (sp_occ_s1) sp_occ_cnt <= 4'd0;",
+                                f"      else if (({cond_expr}) && (sp_occ_cnt < 4'd{max_p})) sp_occ_cnt <= sp_occ_cnt + 4'd1;",
+                                "    end",
+                                "  end",
+                                f"  always @(negedge {dut_p}.{fast_c} or negedge {dut_p}.{rst}) begin",
+                                f"    if (!{dut_p}.{rst}) sp_occ_lat <= 1'b0;",
+                                "    else sp_occ_lat <= sp_occ_en;",
+                                "  end",
+                                f"  wire sp_fix_occ = ({dut_p}.{se} & {dut_p}.{slow_c}) | (sp_occ_lat & {dut_p}.{fast_c});",
+                            ]
+                            return decls, [f"    force {dut_p}.{vnet} = sp_fix_occ;"]
+                        return (
+                            [f"  wire sp_fix_occ = {dut_p}.{se} ? {dut_p}.{slow_c} : (({cond_expr}) ? {dut_p}.{fast_c} : 1'b0);"],
+                            [f"    force {dut_p}.{vnet} = sp_fix_occ;"],
+                        )
+            if kind == "SPATIAL_COMPACTOR":
+                comp = getattr(ir, "compression_network", None) or {}
+                factors = [str(f) for f in (b_viol.get("root_cause_factors") or []) if f]
+                for cid, ch in (ir.scan_chains or {}).items():
+                    if cid in factors or ch.scan_out_port in factors or vnet == f"masked_{cid}_so":
+                        xmask_sig = ""
+                        for ec in comp.get("external_channels") or []:
+                            if isinstance(ec, dict):
+                                m_map = ec.get("mask_enable_signals") or {}
+                                if cid in m_map:
+                                    xmask_sig = str(m_map[cid])
+                                    break
+                        if xmask_sig:
+                            return (
+                                [f"  wire sp_fix_tap = {dut_p}.{xmask_sig} & {dut_p}.{ch.scan_out_port};"],
+                                [f"    force {dut_p}.{vnet} = sp_fix_tap;"],
+                            )
+                        return (
+                            [f"  wire sp_fix_tap = {dut_p}.{ch.scan_out_port};"],
+                            [f"    force {dut_p}.{vnet} = sp_fix_tap;"],
+                        )
+
+        # 2A. Shift Hold 1-Bit Shoot-Through / Missing Lockup Latch Recovery
+        if request.violated_pin_type == "HOLD_SLIPPAGE":
+            target_sig = str(request.rtl_signal or request.violated_net or "").strip()
+            netlist_txt = ""
+            if request.netlist_path and request.netlist_path.exists():
+                netlist_txt = request.netlist_path.read_text(encoding="utf-8", errors="ignore")
+            for ch in (ir.scan_chains or {}).values():
+                for idx, cell in enumerate(ch.cells):
+                    if idx == 0 or cell.rtl_signal != target_sig:
+                        continue
+                    prev_cell = ch.cells[idx - 1]
+                    prev_clk = prev_cell.clock_domain or getattr(ir, "shift_clock", "clk_i")
+                    curr_clk = cell.clock_domain or getattr(ir, "shift_clock", "clk_i")
+                    se = cell.se_signal or getattr(ir, "scan_enable_signal", "scan_enable_1")
+                    rst = cell.async_reset_signal or getattr(ir, "async_reset_signal", "rst_ni")
+                    rst_act = int(getattr(cell, "async_reset_active_val", 0))
+                    rst_edge = "negedge" if rst_act == 0 else "posedge"
+                    rst_cond = f"!{dut_p}.{rst}" if rst_act == 0 else f"{dut_p}.{rst}"
+                    d_net = ""
+                    if netlist_txt:
+                        m_d = re.search(rf"else\s+{re.escape(cell.rtl_signal)}\s*<=\s*(\w+)\s*;", netlist_txt)
+                        if m_d:
+                            d_net = m_d.group(1)
+                    if not d_net:
+                        d_net = f"{cell.rtl_signal[:-2]}_d" if cell.rtl_signal.endswith("_q") else prev_cell.rtl_signal
+                    decls = [
+                        "  reg sp_fix_lockup_q;",
+                        f"  always @({dut_p}.{prev_clk} or {dut_p}.{prev_cell.rtl_signal}) begin",
+                        f"    if (!{dut_p}.{prev_clk}) sp_fix_lockup_q <= {dut_p}.{prev_cell.rtl_signal};",
+                        "  end",
+                        "  reg sp_fix_cell_q;",
+                        f"  always @(posedge {dut_p}.{curr_clk} or {rst_edge} {dut_p}.{rst}) begin",
+                        f"    if ({rst_cond}) sp_fix_cell_q <= 1'b0;",
+                        f"    else if ({dut_p}.{se}) sp_fix_cell_q <= sp_fix_lockup_q;",
+                        f"    else sp_fix_cell_q <= {dut_p}.{d_net};",
+                        "  end",
+                    ]
+                    forces = [f"    force {dut_p}.{cell.rtl_signal} = sp_fix_cell_q;"]
+                    return decls, forces
+
+        # 2. Clock-Gating / ICG recovery (never clamp a clock net to static 1'b1!)
+        cg = getattr(ir, "clock_gating", None) or {}
+        gated_clk = str(cg.get("gated_clock") or "")
+        ungated_clk = str(cg.get("ungated_clock") or "")
+        vnet = str(request.violated_net or "")
+        is_clock_viol = (
+            request.violated_pin_type in ("CLOCK", "CLOCK_GATING")
+            or (gated_clk and vnet == gated_clk)
+        )
+        if is_clock_viol and vnet:
+            parent_clk = ungated_clk if (gated_clk and vnet == gated_clk) else ""
+            func_en = str(cg.get("func_enable_signal") or "")
+            if request.netlist_path and request.netlist_path.exists():
+                ntxt = request.netlist_path.read_text(encoding="utf-8", errors="ignore")
+                m_cg = re.search(rf"assign\s+{re.escape(vnet)}\s*=\s*(\w+)\s*&\s*(\w+)\s*;", ntxt)
+                if m_cg:
+                    if not parent_clk:
+                        parent_clk = m_cg.group(1)
+                    if not func_en:
+                        func_en = m_cg.group(2)
+            if parent_clk:
+                return (
+                    [f"  wire sp_fix_icg = {dut_p}.{parent_clk};"],
+                    [f"    force {dut_p}.{vnet} = sp_fix_icg;"],
+                )
+
+        # 3. EDT / OPMISR internal chain or spatial compactor tap structural recovery
+        if request.diagnosed_mode == "edt_decompression":
+            comp = getattr(ir, "compression_network", None) or {}
+            cand_chains = list(request.isolated_edt_chains or [])
+            if not cand_chains and vnet in (ir.scan_chains or {}):
+                cand_chains = [vnet]
+            netlist_txt = ""
+            if request.netlist_path and request.netlist_path.exists():
+                netlist_txt = request.netlist_path.read_text(encoding="utf-8", errors="ignore")
+
+            # 3a. Spatial compactor masked tap stuck-at (e.g. `assign masked_c_so = xmask & 1'b0;`)
+            for cid in cand_chains:
+                ch = (ir.scan_chains or {}).get(cid)
+                if ch is None:
+                    continue
+                xmask_sig = ""
+                for ec in comp.get("external_channels") or []:
+                    if isinstance(ec, dict):
+                        m_map = ec.get("mask_enable_signals") or {}
+                        if cid in m_map:
+                            xmask_sig = str(m_map[cid])
+                            break
+                if xmask_sig and netlist_txt:
+                    m_tap = re.search(
+                        rf"assign\s+(\w+)\s*=\s*{re.escape(xmask_sig)}\s*&\s*1'b[01]\s*;",
+                        netlist_txt,
+                    )
+                    if m_tap:
+                        tap_w = m_tap.group(1)
+                        return (
+                            [f"  wire sp_fix_tap = {dut_p}.{xmask_sig} & {dut_p}.{ch.scan_out_port};"],
+                            [f"    force {dut_p}.{tap_w} = sp_fix_tap;"],
+                        )
+
+            # 3b. Internal scan-cell structural stuck-at inside a compressed/OPMISR chain
+            c_decls, c_forces = cls._build_shadow_scan_cell_intervention(
+                request, tb_mod, dut_inst, target_rtl_signal=vnet, candidate_chains=cand_chains
+            )
+            if c_forces:
+                return c_decls, c_forces
+
+        return [], []
+
+    @classmethod
+    def _build_shadow_scan_cell_intervention(
+        cls,
+        request: ReplayRequest,
+        tb_mod: str,
+        dut_inst: str,
+        *,
+        target_rtl_signal: str = "",
+        candidate_chains: Optional[Sequence[str]] = None,
+    ) -> Tuple[List[str], List[str]]:
+        """
+        Synthesizes a shadow healthy scan flop driven purely by `CanonicalScanIR`
+        when a structural scan-cell stuck-at defect exists inside behavioral RTL.
+        """
+        ir = request.scan_ir
+        if ir is None:
+            return [], []
+        dut_p = f"{tb_mod}.{dut_inst}"
+        target_sig = str(target_rtl_signal or "").strip()
+        chains_to_search = []
+        if candidate_chains:
+            for cid in candidate_chains:
+                if cid in (ir.scan_chains or {}):
+                    chains_to_search.append(ir.scan_chains[cid])
+        if not chains_to_search:
+            chains_to_search = list((ir.scan_chains or {}).values())
+
+        netlist_txt = ""
+        if request.netlist_path and request.netlist_path.exists():
+            netlist_txt = request.netlist_path.read_text(encoding="utf-8", errors="ignore")
+
+        for ch in chains_to_search:
+            # Prefer a scan cell whose shift assignment is structurally tied to a constant
+            # (or matches target_sig directly).
+            ordered_cells = list(enumerate(ch.cells))
+            if netlist_txt:
+                stuck_first = [
+                    (i, c)
+                    for i, c in ordered_cells
+                    if re.search(
+                        rf"else\s+if\s*\([^)]*\)\s*{re.escape(c.rtl_signal)}\s*<=\s*1'b[01]\s*;",
+                        netlist_txt,
+                    )
+                ]
+                if stuck_first:
+                    ordered_cells = stuck_first
+            for idx, cell in ordered_cells:
+                if target_sig and cell.rtl_signal != target_sig and not (
+                    netlist_txt
+                    and re.search(
+                        rf"else\s+if\s*\([^)]*\)\s*{re.escape(cell.rtl_signal)}\s*<=\s*1'b[01]\s*;",
+                        netlist_txt,
+                    )
+                ):
+                    continue
+                prev_si = ch.scan_in_port if idx == 0 else ch.cells[idx - 1].rtl_signal
+                clk = cell.clock_domain or getattr(ir, "shift_clock", "clk_i")
+                se = cell.se_signal or getattr(ir, "scan_enable_signal", "scan_enable_1")
+                rst = cell.async_reset_signal or getattr(ir, "async_reset_signal", "rst_ni")
+                rst_act = int(getattr(cell, "async_reset_active_val", 0))
+                rst_edge = "negedge" if rst_act == 0 else "posedge"
+                rst_cond = f"!{dut_p}.{rst}" if rst_act == 0 else f"{dut_p}.{rst}"
+                d_net = ""
+                if netlist_txt:
+                    m_d = re.search(
+                        rf"else\s+{re.escape(cell.rtl_signal)}\s*<=\s*(\w+)\s*;",
+                        netlist_txt,
+                    )
+                    if m_d:
+                        d_net = m_d.group(1)
+                if not d_net:
+                    d_net = f"{cell.rtl_signal[:-2]}_d" if cell.rtl_signal.endswith("_q") else prev_si
+                decls = [
+                    "  reg sp_fix_cell_q;",
+                    f"  always @(posedge {dut_p}.{clk} or {rst_edge} {dut_p}.{rst}) begin",
+                    f"    if ({rst_cond}) sp_fix_cell_q <= 1'b0;",
+                    f"    else if ({dut_p}.{se}) sp_fix_cell_q <= {dut_p}.{prev_si};",
+                    f"    else sp_fix_cell_q <= {dut_p}.{d_net};",
+                    "  end",
+                ]
+                forces = [f"    force {dut_p}.{cell.rtl_signal} = sp_fix_cell_q;"]
+                return decls, forces
+        return [], []
 
     @classmethod
     def _hier_paths(

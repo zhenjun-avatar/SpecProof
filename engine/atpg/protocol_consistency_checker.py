@@ -178,7 +178,16 @@ class ProtocolConsistencyChecker:
         if tb_info:
             report.tb_capture_pulses = list(tb_info["capture_pulses"])
             tb_n = tb_info.get("shift_length")
-            if tb_n is not None and n_shift > 0 and int(tb_n) != n_shift:
+            comp = getattr(ir, "compression_network", None) or {}
+            pipe_extra = 0
+            if isinstance(comp, dict) and comp.get("enabled"):
+                pipe_extra = (
+                    int(comp.get("head_pipeline_stages", 0) or 0)
+                    + int(comp.get("tail_pipeline_stages", 0) or 0)
+                    + int(getattr(ir, "edt_configuration_cycles", 0) or 0)
+                )
+            valid_shift_lengths = {n_shift, n_shift + pipe_extra} if n_shift > 0 else set()
+            if tb_n is not None and valid_shift_lengths and int(tb_n) not in valid_shift_lengths:
                 c2_disc.append(
                     f"Testbench shift length N={tb_n} mismatches ScanIR chain length={n_shift}."
                 )
