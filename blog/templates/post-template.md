@@ -1,6 +1,6 @@
 ---
 id: NN-short-slug
-title: Article Title
+title: "Article Title"
 series: architecture | frontend-and-ir | formal-engine | verification | scalability
 tags: [ATPG, SpecProof]
 order: 0

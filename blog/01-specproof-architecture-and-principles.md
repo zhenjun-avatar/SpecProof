@@ -1,6 +1,6 @@
 ---
 id: 01-specproof-architecture-and-principles
-title: SpecProof Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis
+title: "SpecProof Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis"
 series: architecture
 tags: [ATPG, Formal-Verification, SAT, MBD, Evidence-Grade]
 order: 1
