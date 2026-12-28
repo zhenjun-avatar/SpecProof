@@ -644,3 +644,81 @@ def build_precompiled_ucli_command(
         if arg:
             cmd.append(str(arg))
     return cmd, audit
+
+
+# ---------------------------------------------------------------------------
+# V3 Commercial EDA Cluster Resilience & Pluggable Native Waveform Backends
+# ---------------------------------------------------------------------------
+
+_LICENSE_RETRY_RE = _re.compile(
+    r"(?:FLEXlm|License\s+checkout\s+failed|Waiting\s+for\s+license|"
+    r"Unable\s+to\s+checkout\s+a\s+license|\*F,LICFAIL|lmgrd|queue\s+timeout)",
+    _re.I,
+)
+
+
+def is_retryable_license_error(sim_output: str) -> bool:
+    """Detect transient commercial EDA license/queue failures suitable for bounded backoff retry."""
+    return bool(_LICENSE_RETRY_RE.search(sim_output or ""))
+
+
+def resolve_accessible_ucli_fallback_targets(
+    blocked_net: str,
+    *,
+    dependency_cone: Dict[str, Sequence[str]],
+    controllable_boundary_nets: Sequence[str],
+    max_depth: int = 4,
+) -> List[str]:
+    """
+    When a precompiled commercial `simv`/`xcelium.d` lacks `-debug_access`/`+acc` force
+    permission on an internal net `blocked_net`, traverse the deterministic COI upstream
+    (BFS up to `max_depth`) to return legal controllable boundary pins for UCLI fallback.
+    """
+    boundary = {str(x).strip() for x in controllable_boundary_nets if str(x).strip()}
+    start = str(blocked_net or "").strip()
+    if not start:
+        return []
+    visited = {start}
+    frontier: List[Tuple[str, int]] = [(start, 0)]
+    found: List[str] = []
+    while frontier:
+        cur, depth = frontier.pop(0)
+        if depth > 0 and cur in boundary and cur not in found:
+            found.append(cur)
+            continue
+        if depth >= max_depth:
+            continue
+        for src in sorted(dependency_cone.get(cur) or []):
+            s = str(src).strip()
+            if s and s not in visited:
+                visited.add(s)
+                frontier.append((s, depth + 1))
+    return found
+
+
+class WaveformBackendRegistry:
+    """
+    Pluggable native binary waveform backend registry (e.g., Verdi NPI `.fsdb`, C++ `fstapi`).
+    Allows customer Linux clusters to register native zero-copy windowed readers without
+    modifying SpecProof's core engine, while preserving deterministic fallback.
+    """
+
+    _readers: Dict[str, object] = {}
+
+    @classmethod
+    def register(cls, ext: str, reader_fn: object) -> None:
+        norm = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+        cls._readers[norm] = reader_fn
+
+    @classmethod
+    def unregister(cls, ext: str) -> None:
+        norm = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+        cls._readers.pop(norm, None)
+
+    @classmethod
+    def get(cls, wave_path: Path) -> Optional[object]:
+        return cls._readers.get(Path(wave_path).suffix.lower())
+
+    @classmethod
+    def list_registered_extensions(cls) -> List[str]:
+        return sorted(cls._readers.keys())

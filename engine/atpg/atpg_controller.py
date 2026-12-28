@@ -141,6 +141,10 @@ class ATPGController:
         skip_l1_screen: bool = False,
         l1_max_scan_cells: Optional[int] = None,
         l1_max_netlist_bytes: Optional[int] = None,
+        precompiled_artifact_path: Optional[Path] = None,
+        ucli_script_path: Optional[Path] = None,
+        ucli_checkpoint_path: Optional[Path] = None,
+        precompiled_runner: Optional[object] = None,
     ) -> dict:
         from frontend_passes.declarative_model_compiler import DeclarativeModelCompiler
         from frontend_passes.project_manifest_loader import ProjectManifestLoader
@@ -1235,6 +1239,45 @@ class ATPGController:
                 timeout_ms=solver_timeout_ms,
             )
             report["p7_multi_pattern"] = joint_res.to_dict()
+
+        # P0-1: Joint X-Storm Timing-Warning Anchoring when sim_log / timing_log is supplied
+        eff_sim_log = sim_log_path or timing_log_path
+        if eff_sim_log is None:
+            for cand_attr in ("sim_log_path", "timing_log_path"):
+                cand_p = getattr(aux, cand_attr, None)
+                if cand_p and Path(cand_p).exists():
+                    eff_sim_log = Path(cand_p)
+                    break
+        if eff_sim_log is not None and Path(eff_sim_log).exists():
+            try:
+                from engine.atpg.coi_dynamic_timing import anchor_x_storm_origin
+
+                sim_log_txt = Path(eff_sim_log).read_text(encoding="utf-8", errors="ignore")
+                x_events: Dict[str, List[int]] = {}
+                for cyc_i, snap in enumerate(val_snaps or []):
+                    if not isinstance(snap, dict):
+                        continue
+                    for ch in (ir.scan_chains or {}).values():
+                        for cell in ch.cells:
+                            val = str(snap.get(cell.rtl_signal, "")).strip().lower()
+                            if "x" in val:
+                                x_events.setdefault(cell.cell_path or cell.rtl_signal, []).append(cyc_i)
+                x_anchor = anchor_x_storm_origin(
+                    sim_log_txt,
+                    x_events_by_cell=x_events,
+                    scan_ir=ir,
+                )
+                report["x_storm_origin_anchor"] = x_anchor.to_dict()
+                if x_anchor.anchored and x_anchor.corroborated_by_scan_topology:
+                    cur_rc = str(report.get("root_cause_summary") or "")
+                    if x_anchor.evidence_summary and x_anchor.evidence_summary not in cur_rc:
+                        report["root_cause_summary"] = (
+                            f"{cur_rc} [X-Storm Timing Anchor: {x_anchor.evidence_summary}]"
+                            if cur_rc
+                            else x_anchor.evidence_summary
+                        )
+            except Exception:
+                pass
         else:
             stored = report.get("p7_multi_pattern") or {}
             joint_res = MultiPatternJointSolver.solve_joint(
@@ -1672,6 +1715,10 @@ class ATPGController:
                 rtl_signal=rtl_sig,
                 hier_path=hier_path,
                 diagnosis_failure_records=list(ir.failure_log_records),
+                precompiled_artifact_path=precompiled_artifact_path,
+                ucli_script_path=ucli_script_path,
+                ucli_checkpoint_path=ucli_checkpoint_path,
+                precompiled_runner=precompiled_runner,
                 expected_result_version=(
                     manifest.expected_result_version if manifest is not None else ""
                 ),

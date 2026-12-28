@@ -1103,6 +1103,10 @@ class EvidenceVerifier:
         masked_compare_keys: Optional[List[Tuple[str, str, int, int]]] = None,
         intervention_plan: Optional[object] = None,
         full_unmasked_compare_scope: Optional[int] = None,
+        precompiled_artifact_path: Optional[Path] = None,
+        ucli_script_path: Optional[Path] = None,
+        ucli_checkpoint_path: Optional[Path] = None,
+        precompiled_runner: Optional[object] = None,
         *,
         tb_path: Optional[Path] = None,
     ) -> Dict[str, object]:
@@ -1316,6 +1320,10 @@ endmodule
                 masked_compare_keys=list(masked_compare_keys or []),
                 intervention_plan=plan,
                 full_unmasked_compare_scope=scope,
+                precompiled_artifact_path=precompiled_artifact_path,
+                ucli_script_path=ucli_script_path,
+                ucli_checkpoint_path=ucli_checkpoint_path,
+                precompiled_runner=precompiled_runner,
             )
         )
 

@@ -172,6 +172,175 @@ class GateLibertyCompiler:
         return s
 
     @classmethod
+    def _resolve_filelist_paths(cls, netlist_or_filelist: Path) -> List[Path]:
+        """Resolve a single Verilog file or a `-f` multi-file filelist into concrete source paths."""
+        p = Path(netlist_or_filelist)
+        if p.suffix.lower() not in (".f", ".fl", ".filelist"):
+            return [p]
+        resolved: List[Path] = []
+        base_dir = p.parent
+        for raw_ln in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            ln = re.sub(r"(?://|#).*$", "", raw_ln).strip()
+            if not ln:
+                continue
+            if ln.startswith("+"):
+                continue
+            if ln.startswith("-f ") or ln.startswith("-F "):
+                nested = Path(ln[3:].strip().strip('"'))
+                if not nested.is_absolute():
+                    nested = base_dir / nested
+                resolved.extend(cls._resolve_filelist_paths(nested))
+                continue
+            if ln.startswith("-v "):
+                cand = Path(ln[3:].strip().strip('"'))
+            elif ln.startswith("-"):
+                continue
+            else:
+                cand = Path(ln.strip('"'))
+            if not cand.is_absolute():
+                cand = base_dir / cand
+            if cand.exists() and cand.is_file():
+                resolved.append(cand)
+        return resolved
+
+    @classmethod
+    def _extract_gate_instances_with_pyslang(
+        cls,
+        source_files: List[Path],
+    ) -> Tuple[
+        bool,
+        List[Tuple[str, str, Dict[str, str], int, str]],
+        Dict[str, object],
+        Optional[ParsedVerilogModule],
+    ]:
+        """
+        P1-1: Native C++ `pyslang` IEEE 1800 gate-level extractor & structural module builder.
+        Natively handles escaped identifiers (`\\u_core/reg_0_ `), bus concatenations
+        (`.SI({a, b[1:0]})`), MBFF multi-bit instances, and multi-file `-f filelist` at C++ speed.
+        For pure gate-level netlists (no behavioral `always` blocks), builds `ParsedVerilogModule`
+        directly from C++ `pyslang` AST, completely bypassing Python regex scanning!
+        """
+        try:
+            import pyslang
+        except ImportError:
+            return False, [], {"engine": "regex_fallback", "reason": "pyslang_not_installed"}, None
+
+        import time as _time
+
+        t0 = _time.perf_counter()
+        instances: List[Tuple[str, str, Dict[str, str], int, str]] = []
+        has_behavioral_always = False
+        module_names: List[str] = []
+        signals: Dict[str, SignalDescriptor] = {}
+        assigns: Dict[str, AssignAST] = {}
+        dep_cone: Dict[str, Set[str]] = {}
+
+        always_kinds = {
+            getattr(pyslang.syntax.SyntaxKind, nm, None)
+            for nm in ("AlwaysBlock", "AlwaysFFBlock", "AlwaysCombBlock", "AlwaysLatchBlock")
+        }
+        always_kinds.discard(None)
+
+        try:
+            for src in source_files:
+                if not src.exists():
+                    continue
+                tree = pyslang.syntax.SyntaxTree.fromFile(str(src))
+
+                def _walk(node: object) -> None:
+                    nonlocal has_behavioral_always
+                    kind = getattr(node, "kind", None)
+                    if kind in always_kinds:
+                        has_behavioral_always = True
+                        return
+                    if kind == pyslang.syntax.SyntaxKind.ModuleHeader:
+                        m_name = str(node.name.valueText).strip()
+                        if m_name:
+                            module_names.append(m_name)
+                        # Extract ANSI port names
+                        hdr_txt = str(node)
+                        for pm in re.finditer(
+                            r"\b(input|output|inout)\b[^,);]*?\b([a-zA-Z_][a-zA-Z0-9_]*)\s*(?=[,)])",
+                            hdr_txt,
+                        ):
+                            pdir, pname = pm.group(1), pm.group(2)
+                            signals[pname] = SignalDescriptor(
+                                rtl_name=pname,
+                                width=1,
+                                kind=pdir,
+                                scan_alias=f"u_top.{pname}",
+                                is_data_payload=False,
+                            )
+                        return
+                    if kind == pyslang.syntax.SyntaxKind.ContinuousAssign:
+                        a_txt = str(node).strip()
+                        am = re.match(r"assign\s+([^\s=]+)\s*=\s*([^;]+);", a_txt)
+                        if am:
+                            lhs = DesignIR.normalize_identifier(am.group(1))
+                            rhs_str = am.group(2).strip()
+                            try:
+                                expr_ast = VerilogExprParser(rhs_str).parse()
+                                fanin = set(re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]*\b", rhs_str))
+                                assigns[lhs] = AssignAST(
+                                    lhs=lhs, expr=expr_ast, file=str(src), line=0, snippet=a_txt, fanin=fanin
+                                )
+                                dep_cone.setdefault(lhs, set()).update(fanin)
+                            except Exception:
+                                pass
+                        return
+                    if kind == pyslang.syntax.SyntaxKind.HierarchyInstantiation:
+                        cell_type = str(node.type.valueText).strip()
+                        for inst in node.instances:
+                            raw_name = str(inst.decl.name.valueText).strip()
+                            inst_name = DesignIR.normalize_identifier(raw_name)
+                            pin_map: Dict[str, str] = {}
+                            for conn in inst.connections:
+                                if getattr(conn, "kind", None) == pyslang.syntax.SyntaxKind.NamedPortConnection:
+                                    p_formal = str(conn.name.valueText).strip()
+                                    expr_node = getattr(conn, "expr", None)
+                                    if expr_node is None:
+                                        continue
+                                    raw_actual = str(expr_node).strip()
+                                    if raw_actual.startswith("{") and raw_actual.endswith("}"):
+                                        net_clean = re.sub(r"\s+", "", raw_actual)
+                                    else:
+                                        net_clean = DesignIR.normalize_identifier(raw_actual)
+                                    if p_formal and net_clean:
+                                        pin_map[p_formal] = net_clean
+                            if pin_map:
+                                instances.append((cell_type, inst_name, pin_map, 0, f"{cell_type} {inst_name}(...)"))
+                        return
+                    for ch in node:  # type: ignore[attr-defined]
+                        if isinstance(ch, pyslang.syntax.SyntaxNode):
+                            _walk(ch)
+
+                _walk(tree.root)
+
+            shell_mod: Optional[ParsedVerilogModule] = None
+            if not has_behavioral_always and module_names:
+                shell_mod = ParsedVerilogModule(
+                    module_name=module_names[-1],
+                    file_path=str(source_files[-1]),
+                    parameters={},
+                    signals=signals,
+                    assigns=assigns,
+                    reset_values={},
+                    seq_updates={},
+                    dependency_cone=dep_cone,
+                    sliced_payload_macros={},
+                )
+            dt_ms = round((_time.perf_counter() - t0) * 1000.0, 2)
+            return True, instances, {
+                "engine": "pyslang",
+                "files_parsed": len(source_files),
+                "instances_extracted": len(instances),
+                "has_behavioral_always": has_behavioral_always,
+                "parse_time_ms": dt_ms,
+            }, shell_mod
+        except Exception as exc:
+            return False, [], {"engine": "regex_fallback", "reason": str(exc)}, None
+
+    @classmethod
     def compile_gate_netlist(
         cls,
         netlist_path: Path,
@@ -187,7 +356,37 @@ class GateLibertyCompiler:
         """
         from frontend_passes.declarative_model_compiler import DeclarativeModelCompiler
 
-        parsed = VerilogASTCompiler.parse_file(netlist_path)
+        raw_text = ""
+        source_files = cls._resolve_filelist_paths(netlist_path)
+        (
+            pyslang_ok,
+            pyslang_instances,
+            pyslang_meta,
+            pyslang_shell,
+        ) = cls._extract_gate_instances_with_pyslang(source_files)
+
+        if (
+            pyslang_ok
+            and pyslang_shell is not None
+            and not bool(pyslang_meta.get("has_behavioral_always"))
+            and len(pyslang_instances) > 0
+        ):
+            # P1-1 Full Bypass: Pure structural/gate-level netlist built directly from C++ pyslang
+            # without running Python regex full-file scanning (`VerilogASTCompiler.parse_file`).
+            parsed = pyslang_shell
+            pyslang_meta["bypassed_python_ast"] = True
+        elif len(source_files) == 1 and source_files[0] == netlist_path:
+            parsed = VerilogASTCompiler.parse_file(netlist_path)
+            raw_text = netlist_path.read_text(encoding="utf-8", errors="ignore")
+            pyslang_meta["bypassed_python_ast"] = False
+        else:
+            top_v = source_files[-1] if source_files else netlist_path
+            parsed = VerilogASTCompiler.parse_file(top_v)
+            raw_text = "\n".join(
+                p.read_text(encoding="utf-8", errors="ignore") for p in source_files if p.exists()
+            )
+            pyslang_meta["bypassed_python_ast"] = False
+
         lib_cells = cls.parse_liberty_file(liberty_path) if liberty_path else {}
         sem_catalog = DeclarativeModelCompiler.load_catalog(cell_semantics_catalog_path)
         base_spec = DeclarativeModelCompiler.resolve_spec(sem_catalog, profile_name=cell_semantics_profile)
@@ -195,16 +394,6 @@ class GateLibertyCompiler:
             module_name=parsed.module_name,
             active_foundry_profile=base_spec.profile_id,
         )
-
-        raw_text = netlist_path.read_text(encoding="utf-8", errors="ignore")
-        clean_text = re.sub(r"//.*$", "", raw_text, flags=re.MULTILINE)
-        clean_text = re.sub(r"/\*.*?\*/", "", clean_text, flags=re.DOTALL)
-
-        inst_re = re.compile(
-            r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z_\\][a-zA-Z0-9_\\\[\]]*)\s*\(([^;]+?)\)\s*;",
-            re.DOTALL,
-        )
-        pin_conn_re = re.compile(r"\.\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\s*([^)]*?)\s*\)")
 
         reserved_kw = {
             "module",
@@ -227,22 +416,38 @@ class GateLibertyCompiler:
         }
 
         scan_inst_meta: Dict[str, Dict[str, str]] = {}
+        scan_inst_meta["__frontend_backend__"] = pyslang_meta  # type: ignore[assignment]
 
-        for m_inst in inst_re.finditer(clean_text):
-            cell_type, raw_inst_name, port_body = m_inst.groups()
-            if cell_type in reserved_kw:
-                continue
-            inst_name = DesignIR.normalize_identifier(raw_inst_name)
-            pin_map: Dict[str, str] = {}
-            for p_formal, p_actual in pin_conn_re.findall(port_body):
-                net_clean = DesignIR.normalize_identifier(p_actual)
-                if net_clean:
-                    pin_map[p_formal] = net_clean
-            if not pin_map:
-                continue
+        if pyslang_ok:
+            instance_records = pyslang_instances
+        else:
+            clean_text = re.sub(r"//.*$", "", raw_text, flags=re.MULTILINE)
+            clean_text = re.sub(r"/\*.*?\*/", "", clean_text, flags=re.DOTALL)
+            inst_re = re.compile(
+                r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z_\\][a-zA-Z0-9_\\\[\]]*)\s*\(([^;]+?)\)\s*;",
+                re.DOTALL,
+            )
+            pin_conn_re = re.compile(r"\.\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\(\s*([^)]*?)\s*\)")
+            instance_records = []
+            for m_inst in inst_re.finditer(clean_text):
+                cell_type, raw_inst_name, port_body = m_inst.groups()
+                if cell_type in reserved_kw:
+                    continue
+                inst_name = DesignIR.normalize_identifier(raw_inst_name)
+                pin_map: Dict[str, str] = {}
+                for p_formal, p_actual in pin_conn_re.findall(port_body):
+                    net_clean = DesignIR.normalize_identifier(p_actual)
+                    if net_clean:
+                        pin_map[p_formal] = net_clean
+                if not pin_map:
+                    continue
+                lineno = raw_text[: m_inst.start()].count("\n") + 1
+                snippet = " ".join(m_inst.group(0).split())
+                instance_records.append((cell_type, inst_name, pin_map, lineno, snippet))
 
-            lineno = raw_text[: m_inst.start()].count("\n") + 1
-            snippet = " ".join(m_inst.group(0).split())
+        for cell_type, inst_name, pin_map, lineno, snippet in instance_records:
+            if cell_type in reserved_kw or not pin_map:
+                continue
 
             for net_expr in pin_map.values():
                 if re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", net_expr) and net_expr not in parsed.signals:
@@ -262,7 +467,7 @@ class GateLibertyCompiler:
             )
             is_sdff = (not is_explicitly_unsupported) and (
                 (c_def and c_def.is_sequential_ff)
-                or bool(re.search(r"^(?:SDFF|SDF|SCAN_FF|DFF|sky130.*sdf|TSMC.*SDF)", cell_type, re.I))
+                or bool(re.search(r"^(?:SDFF|SDF|SCAN_FF|DFF|MBFF|sky130.*sdf|TSMC.*SDF)", cell_type, re.I))
             )
             is_lockup = (not is_explicitly_unsupported) and (
                 (c_def and c_def.is_lockup_latch)
@@ -513,6 +718,82 @@ class GateLibertyCompiler:
         profile_name: Optional[str] = None,
     ) -> None:
         from frontend_passes.declarative_model_compiler import DeclarativeModelCompiler
+
+        # P1-1: Multi-Bit Flip-Flop (MBFF) expansion (`Q0..Q{W-1}` or `.Q({q3,q2,q1,q0})`)
+        mbff_q_indices = sorted(
+            int(m.group(1))
+            for k in pin_map.keys()
+            for m in [re.match(r"^Q(\d+)$", k)]
+            if m
+        )
+        raw_q_concat = str(pin_map.get("Q") or "")
+        if len(mbff_q_indices) >= 2:
+            width = len(mbff_q_indices)
+            prev_q = pin_map.get("SI") or pin_map.get("SI0") or "1'b0"
+            for bit_pos, qi in enumerate(mbff_q_indices):
+                sub_pins = dict(pin_map)
+                q_sig = pin_map[f"Q{qi}"]
+                sub_pins["Q"] = q_sig
+                sub_pins["D"] = pin_map.get(f"D{qi}", pin_map.get("D", "1'b0"))
+                sub_pins["SI"] = pin_map.get(f"SI{qi}", prev_q)
+                for rem_i in mbff_q_indices:
+                    sub_pins.pop(f"Q{rem_i}", None)
+                sub_inst = f"{inst_name}__b{qi}"
+                cls._lower_sdff_instance(
+                    parsed,
+                    cell_type,
+                    sub_inst,
+                    sub_pins,
+                    c_def,
+                    lineno,
+                    snippet,
+                    scan_inst_meta,
+                    sem_catalog=sem_catalog,
+                    profile_name=profile_name,
+                )
+                if sub_inst in scan_inst_meta:
+                    scan_inst_meta[sub_inst]["mbff_group_id"] = inst_name
+                    scan_inst_meta[sub_inst]["mbff_width"] = str(width)
+                    scan_inst_meta[sub_inst]["mbff_bit_index"] = str(bit_pos)
+                prev_q = q_sig
+            return
+        if raw_q_concat.startswith("{") and raw_q_concat.endswith("}"):
+            q_items = [x.strip() for x in raw_q_concat[1:-1].split(",") if x.strip()]
+            d_raw = str(pin_map.get("D") or "")
+            d_items = (
+                [x.strip() for x in d_raw[1:-1].split(",") if x.strip()]
+                if (d_raw.startswith("{") and d_raw.endswith("}"))
+                else []
+            )
+            if len(q_items) >= 2:
+                width = len(q_items)
+                q_lsb = list(reversed(q_items))
+                d_lsb = list(reversed(d_items)) if len(d_items) == width else []
+                prev_q = pin_map.get("SI", "1'b0")
+                for bit_pos, q_sig in enumerate(q_lsb):
+                    sub_pins = dict(pin_map)
+                    sub_pins["Q"] = q_sig
+                    sub_pins["D"] = d_lsb[bit_pos] if d_lsb else "1'b0"
+                    sub_pins["SI"] = prev_q
+                    sub_inst = f"{inst_name}__b{bit_pos}"
+                    cls._lower_sdff_instance(
+                        parsed,
+                        cell_type,
+                        sub_inst,
+                        sub_pins,
+                        c_def,
+                        lineno,
+                        snippet,
+                        scan_inst_meta,
+                        sem_catalog=sem_catalog,
+                        profile_name=profile_name,
+                    )
+                    if sub_inst in scan_inst_meta:
+                        scan_inst_meta[sub_inst]["mbff_group_id"] = inst_name
+                        scan_inst_meta[sub_inst]["mbff_width"] = str(width)
+                        scan_inst_meta[sub_inst]["mbff_bit_index"] = str(bit_pos)
+                    prev_q = q_sig
+                return
 
         def pick(candidates: List[str], role: str) -> Optional[str]:
             if c_def and role in c_def.seq_pin_roles and c_def.seq_pin_roles[role] in pin_map:
