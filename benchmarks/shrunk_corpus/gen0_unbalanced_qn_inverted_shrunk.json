@@ -1,0 +1,25 @@
+{
+  "corpus_id": "gen0_unbalanced_qn_inverted_shrunk",
+  "source": "ArenaRecursiveExplorer + ArenaShrinker",
+  "original_bug_tag": "FULL_VCD_L4_COVERAGE_LOSS",
+  "root_cause_fix": "CompareCoordinateMapper.compute_tail_inversion_parity & compute_head_inversion_parity now handle Q_N polarity='-' in addition to '!'",
+  "specimen": {
+    "specimen_id": "GEN0_UNBALANCED_QN_INVERTED_SHRUNK",
+    "generation": 0,
+    "parent_id": "seed",
+    "topology_kind": "UNBALANCED_INVERTED",
+    "chain_lengths": [3, 3],
+    "inverted_cells": [[1, 2]],
+    "fault_injector_id": "SCAN_CELL_STUCK_AT",
+    "injector_params": {
+      "chain_index": 1,
+      "cell_index": 2,
+      "stuck_value": 0
+    },
+    "vcd_drop_ratio": 0.0,
+    "enable_self_driving_recapture": false
+  },
+  "expected_min_grade": 3,
+  "expected_min_coverage": 0.99,
+  "expected_triage_bucket": "CLEAN_PROVEN"
+}

@@ -377,6 +377,63 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Maximum alternative X-sources to enumerate in Capture-X Dual-Rail SAT",
     )
+    atpg_p.add_argument(
+        "--open-ui",
+        action="store_true",
+        help="Open the generated self-contained Web UI HTML report (with interactive waveform) in the default browser",
+    )
+
+    # Subcommand 6: `debug` (Zero-Friction Multi-Dir / Mixed-File / YAML Entrypoint)
+    dbg_p = subparsers.add_parser(
+        "debug",
+        help="Zero-friction ATPG debug from one or more directories, explicit files, or a specproof.yaml manifest (read-only, zero-copy; emits Web UI + RTL diff patch)",
+    )
+    dbg_p.add_argument(
+        "inputs",
+        nargs="+",
+        type=Path,
+        help="One or more input directories, concrete files (.v/.f/.vcd/.flog/.spf/...), or a specproof.yaml manifest",
+    )
+    dbg_p.add_argument(
+        "-o",
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Output directory for JSON/MD/Web UI reports (default: sibling specproof_out_<tag>)",
+    )
+    dbg_p.add_argument(
+        "--verify-replay",
+        action="store_true",
+        help="Run closed-loop design replay verification to upgrade evidence to L5",
+    )
+    dbg_p.add_argument(
+        "--byom",
+        action="store_true",
+        help="Enable BYOM LLM CEGAR self-correction when F2 encounters wild log dialects or non-standard specs (reads OPENAI_API_KEY/OPENAI_BASE_URL/BYOM_MODEL or ANTHROPIC_API_KEY)",
+    )
+    dbg_p.add_argument(
+        "--open-ui",
+        action="store_true",
+        help="Open the generated Web UI HTML report in the default browser",
+    )
+    dbg_p.add_argument(
+        "--tag",
+        type=str,
+        default=None,
+        help="Optional report tag (default: dump_dir name)",
+    )
+    dbg_p.add_argument(
+        "--precompiled-simv",
+        type=Path,
+        default=None,
+        help="Optional precompiled simulator artifact for recompile-free UCLI replay",
+    )
+    dbg_p.add_argument(
+        "--ucli-script",
+        type=Path,
+        default=None,
+        help="Optional UCLI/Tcl replay script (audited fail-closed before execution)",
+    )
 
     from engine.atpg.agent.cli_args import add_agent_run_parser
 
@@ -465,6 +522,36 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         from engine.atpg.agent.headless_runner import run_headless_agent
 
         return run_headless_agent(args)
+
+    if args.subcommand == "debug":
+        from engine.atpg.debug_entrypoint import run_debug_inputs
+
+        rep = run_debug_inputs(
+            args.inputs,
+            out_dir=args.out_dir,
+            verify_replay=True if args.verify_replay else None,
+            use_byom=bool(args.byom),
+            open_ui=bool(args.open_ui),
+            tag=args.tag,
+            precompiled_simv=args.precompiled_simv,
+            ucli_script=args.ucli_script,
+        )
+        print("=" * 96)
+        print(
+            f"[SpecProof debug] Module={rep.get('module', '-')} | "
+            f"Grade=L{rep.get('evidence_grade_level', '?')} ({rep.get('evidence_grade', '-')}) | "
+            f"Status={rep.get('status')}"
+        )
+        print(f"  [Verdict]        : {rep.get('production_summary') or rep.get('root_cause_summary')}")
+        if rep.get("missing_required_inputs"):
+            print(f"  [Missing Inputs] : {rep.get('missing_required_inputs')}")
+        amb = (rep.get("debug_entrypoint") or {}).get("ambiguous_candidates") or {}
+        if amb:
+            print(f"  [Note Ambiguous] : {amb} (pass explicit file path to pin)")
+        if rep.get("html_report_path"):
+            print(f"  [Web UI Report]  : {rep.get('html_report_path')}")
+        print("=" * 96)
+        return 0 if rep.get("status") != "INPUT_INVALID" else 1
 
     if args.subcommand == "atpg-diagnose":
         from engine.atpg.atpg_controller import ATPGController
@@ -566,6 +653,12 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             f"@ cycle={fc.get('first_fail_cycle')} (exp={fc.get('expected_symbol')}, sim={fc.get('simulated_symbol')})"
         )
         print(f"  [Root Cause]     : {rep.get('root_cause_summary')}")
+        if rep.get("html_report_path"):
+            print(f"  [Web UI Report]  : {rep.get('html_report_path')}")
+            if getattr(args, "open_ui", False):
+                import webbrowser
+
+                webbrowser.open(Path(str(rep["html_report_path"])).resolve().as_uri())
         print("=" * 96)
         return 0 if rep.get("status") == "DIAGNOSED_ROOT_CAUSE" else 1
 

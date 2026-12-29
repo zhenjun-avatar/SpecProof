@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import Mapping, Optional, Union
 
+from engine.atpg.report.html_report import write_html_diagnosis_report
 from engine.atpg.runtime_provenance import (
     stamp_report_provenance,
     validate_report_required_fields,
@@ -31,6 +32,23 @@ def write_diagnosis_artifacts(
     )
     schema_check = validate_report_required_fields(report)
     report["schema_validation"] = schema_check
+
+    vcd_raw = (input_paths or {}).get("vcd") if input_paths else None
+    vcd_path = Path(vcd_raw) if vcd_raw else None
+    rtl_raw = (input_paths or {}).get("rtl_or_filelist") if input_paths else None
+    netlist_path = Path(rtl_raw) if rtl_raw else None
+    try:
+        html_path = write_html_diagnosis_report(
+            output_dir,
+            tag,
+            report,
+            vcd_path=vcd_path,
+            netlist_path=netlist_path,
+        )
+        report["html_report_path"] = str(html_path)
+    except Exception:
+        pass
+
     json_path = output_dir / f"atpg_diagnosis_{tag}.json"
     md_path = output_dir / f"atpg_diagnosis_{tag}.md"
     json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

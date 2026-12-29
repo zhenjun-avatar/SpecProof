@@ -7,6 +7,13 @@ description: Customer ATPG scan sim-debug. Diagnose shift-broken, capture-X, and
 
 **Read-only diagnosis.** Do **not** generate testbenches, force signals, or write into the customer's design tree except under the requested `-o` output directory.
 
+## Quick Start (Zero-Copy Input)
+
+Users can pass a single `<dump_dir>`, **multiple scattered directories / concrete files** (zero-copy read-only), or a lightweight `specproof.yaml` manifest (minimum: netlist `.v`/`.f` + waveform `.vcd`/`.fst` + failure log `.flog`/`sim.log`; optional `.spf`/`.scandef`/`.tcd`/`.sdf`/`tb_*.sv` are auto-discovered by content header):
+
+- **Interactive Host-Agent (this Skill)**: Run `F1` content discovery across all provided paths, auto-extract & validate spec (`F2`, with CEGAR self-correction if wild dialects or non-standard nets appear), run `ATPGController` / `specproof debug <path...>`, and deliver the **Web UI HTML report (`atpg_diagnosis_<tag>.html`) + 3-line verdict + RTL `.patch` diff**. Only ask the user if required inputs are missing or genuinely ambiguous.
+- **Headless / BYOM CLI**: `specproof debug <dir_or_file...> [--byom] [--verify-replay] [--open-ui]` or `specproof debug specproof.yaml [--open-ui]`.
+
 **Docs:** `$SPECPROOF_HOME/docs/INSTALL.md`
 
 **Runtime:** The Agent session must run on the Linux host where SpecProof is loaded. Use `source $SPECPROOF_HOME/setup.sh` or `module load specproof/<ver>`, then call only the installed commands below.
