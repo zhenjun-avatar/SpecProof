@@ -1,6 +1,6 @@
 # SpecProof: Automated Root-Cause Debug for ATPG Simulation Failures
 
-Built on declarative Spec contracts and a deterministic formal engine, SpecProof checks simulation waveforms and fail logs against exact scan expectations—delivering verifiable, reliable root-cause debug with an interactive Web UI, digital waveform viewer, and ready-to-apply RTL/netlist patch diffs.
+SpecProof pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
 
 > **Technical Blog**: [SpecProof Core Principles & Architecture](blog/01-specproof-architecture-and-principles.md) · [All Posts](blog/README.md)
 
@@ -8,42 +8,42 @@ Built on declarative Spec contracts and a deterministic formal engine, SpecProof
 
 ![End-to-end pipeline](assets/end-to-end-pipeline.png)
 
-## Debug example (Web UI + Waveform + RTL Patch)
+## Debug example
 
-Every run emits a zero-CDN, offline-capable HTML5 Web UI (`atpg_diagnosis_<tag>.html`) with interactive VCD waveforms (`Original Fail VCD` vs. `Replay Fix VCD`), failure markers, L0–L5 evidence dimensions, and a unified RTL/netlist `.patch` diff.
+Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
 
 ![SpecProof ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
 
-## Quick start: User Entrypoints (Zero-Copy, Read-Only)
+## Quick start
 
-Install (Python 3.9+, plus `iverilog` or your commercial simulator on `PATH` for L5 replay):
+Install (Python 3.9+, plus `iverilog` or your simulator on `PATH` for L5 replay):
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-You only need your raw simulation files—no handwritten `atpg_scan_spec.json` or file copying required. SpecProof auto-discovers files by content header (`netlist .v/.f` + `waveform .vcd/.fst` + `fail log .flog/sim.log` minimum; `.spf/.scandef/.tcd/.lib/.sdf/tb_*.sv` auto-absorbed when present).
+Point SpecProof at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
 
-### Option A — Host-Agent Mode (Cursor / Claude Code / Antigravity)
-Load the bundled Skill (`.agents/skills/specproof-atpg-debug/`, or install into a customer workspace via `specproof-install-agent-skill`) and ask in plain language:
+### Option A — With a Coding Agent (Cursor / Claude Code / Antigravity)
+Load the bundled Skill (`.agents/skills/specproof-atpg-debug/`, or install via `specproof-install-agent-skill`) and describe where your files live:
 
-> Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the Web UI report.
+> Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
-### Option B — CLI / BYOM Headless Mode (`specproof debug`)
-One command handles a single folder, **multiple scattered directories / explicit files (zero-copy)**, or a lightweight `specproof.yaml`:
+### Option B — Direct CLI (`specproof debug`)
+Pass a single folder, multiple directories/files, or a short `specproof.yaml`:
 
 ```bash
-# 1. Single dump directory -> auto-discover + L5 replay + open Web UI
+# 1. Single folder
 python specproof_cli.py debug ./run_0428_fail --verify-replay --open-ui
 
-# 2. Scattered directories & explicit files mixed (zero-copy, explicit file pins ambiguity)
+# 2. Files across multiple directories (no copying needed)
 python specproof_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
 
-# 3. Lightweight YAML manifest (ideal for clusters / CI / BYOM)
-python specproof_cli.py debug specproof.yaml --byom --open-ui
+# 3. Project config file (ideal for regression clusters & CI)
+python specproof_cli.py debug specproof.yaml --open-ui
 ```
 
-Minimal `specproof.yaml` example:
+Minimal `specproof.yaml`:
 
 ```yaml
 inputs:
@@ -54,17 +54,17 @@ vcd: /scratch/sim_run_0428/fail_p0.vcd   # optional: pin if multiple VCDs exist
 verify_replay: true
 ```
 
-*(For exact low-level reproduction and scripting, `specproof atpg-diagnose` remains available with all explicit flags.)*
+*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `specproof atpg-diagnose` for full low-level flags.)*
 
 ## Outputs & Evidence Grades
 
-Each run writes three synchronized artifacts under `-o <out_dir>` (never modifying input directories):
+Each run writes three artifacts under `-o <out_dir>`:
 
-| Output | Purpose |
+| Output | What you get |
 |---|---|
-| **`atpg_diagnosis_<tag>.html`** | **Interactive Web UI**: L0–L5 verdict, zoomable HTML5 VCD waveform (`Original` vs. `Replay Fix`), Root-Cause Proof, **RTL/Netlist Unified Diff + `.patch` download**, EDA commands, and Verification Checklist |
-| **`atpg_diagnosis_<tag>.md`** | Concise engineer-readable Markdown summary & Tcl/Dofile remediations |
-| **`atpg_diagnosis_<tag>.json`** | Machine-readable report with full provenance hashes, evidence dimensions, and `reproduce_command` |
+| **`atpg_diagnosis_<tag>.html`** | **Interactive Report**: root-cause verdict, before/after waveform viewer, downloadable `.patch` fix, and EDA commands (works offline) |
+| **`atpg_diagnosis_<tag>.md`** | Clean Markdown summary for tickets and design reviews |
+| **`atpg_diagnosis_<tag>.json`** | Structured report for CI gates and automated pipelines |
 
 Every report carries an auditable evidence grade. Grades can only be lowered by missing evidence, never raised by an LLM:
 
