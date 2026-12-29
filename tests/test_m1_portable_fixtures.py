@@ -16,7 +16,6 @@ def _load_validate_mod():
         ROOT
         / ".agents"
         / "skills"
-        / "specproof-atpg-debug"
         / "scripts"
         / "validate_atpg_specs.py"
     )

@@ -8,8 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_ROOT = ROOT / ".agents" / "skills"
-DEBUG_SKILL = SKILL_ROOT / "specproof-atpg-debug"
-ONBOARD_SKILL = SKILL_ROOT / "traceproof-atpg-onboard"
+DEBUG_SKILL = SKILL_ROOT
 VALIDATE = DEBUG_SKILL / "scripts" / "validate_atpg_specs.py"
 SAMPLE = DEBUG_SKILL / "scripts" / "sample_unknown_dialect.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "atpg_m1_minimal"
@@ -49,12 +48,11 @@ class TestM1SkillSmoke(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--bundle", proc.stdout)
 
-    def test_debug_and_onboard_skills_exist(self) -> None:
+    def test_debug_skill_exists(self) -> None:
         debug = DEBUG_SKILL / "SKILL.md"
-        onboard = ONBOARD_SKILL / "SKILL.md"
         self.assertTrue(debug.exists())
-        self.assertTrue(onboard.exists())
         dbg = debug.read_text(encoding="utf-8")
+        self.assertNotIn("specproof-atpg-onboard", dbg)
         self.assertNotIn("traceproof-atpg-onboard", dbg)
         self.assertNotIn("Cross-IP", dbg)
         self.assertNotIn("Case20", dbg)
@@ -65,9 +63,6 @@ class TestM1SkillSmoke(unittest.TestCase):
         self.assertIn("specproof-install-agent-skill --check", dbg)
         self.assertIn("scripts/*.py", dbg)
         self.assertTrue((DEBUG_SKILL / "VERSION").is_file())
-        onb = onboard.read_text(encoding="utf-8")
-        self.assertIn("run_xip_declared_flow", onb)
-        self.assertIn("qualification/", onb)
 
     def test_fixture_bundle_loads(self) -> None:
         from engine.atpg.io.diagnosis_bundle import load_diagnosis_bundle

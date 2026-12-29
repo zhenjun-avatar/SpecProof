@@ -25,7 +25,7 @@ pip install -e ".[dev]"
 Point SpecProof at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
 
 ### Option A — With a Coding Agent (Cursor / Claude Code / Antigravity)
-Load the bundled Skill (`.agents/skills/specproof-atpg-debug/`, or install via `specproof-install-agent-skill`) and describe where your files live:
+Load the bundled Skill (`.agents/skills/SKILL.md`, or install via `specproof-install-agent-skill`) and describe where your files live:
 
 > Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
@@ -79,12 +79,7 @@ Every report carries an auditable evidence grade. Grades can only be lowered by 
 
 ## Agent Skills
 
-Agent Skills live in `.agents/skills/`. Cursor / Claude Code / Antigravity load that directory directly (or install into customer workspaces via `specproof-install-agent-skill`).
-
-| Skill | Use |
-|---|---|
-| `specproof-atpg-debug` | Read-only customer dump diagnosis (Host-Agent workflow) |
-| `traceproof-atpg-onboard` | Internal IP onboarding and qualification (may generate testbenches and inject faults) |
+The production ATPG debug Skill lives directly under `.agents/skills/` (`SKILL.md`, `VERSION`, `scripts/`). Cursor / Claude Code / Antigravity load that directory directly (or install into customer workspaces via `specproof-install-agent-skill`).
 
 ## Repository layout
 
