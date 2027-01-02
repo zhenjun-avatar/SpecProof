@@ -1024,7 +1024,7 @@ function renderApp() {{
     const blob = new Blob([patch.unified_diff || ""], {{ type: "text/plain;charset=utf-8" }});
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `specproof_fix_${{DATA.tag}}.patch`;
+    a.download = `dftskill_fix_${{DATA.tag}}.patch`;
     a.click();
     URL.revokeObjectURL(a.href);
   }});
