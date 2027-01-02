@@ -1,12 +1,12 @@
 """
-Unified Zero-Friction Entrypoint for `specproof debug <path...>` (`engine/atpg/debug_entrypoint.py`).
+Unified Zero-Friction Entrypoint for `dftagent debug <path...>` (`engine/atpg/debug_entrypoint.py`).
 
 Supports 3 seamless, zero-copy (read-only) input styles for both Host-Agent and BYOM:
-  1. Single directory:      `specproof debug ./run_0428_fail`
+  1. Single directory:      `dftagent debug ./run_0428_fail`
   2. Multiple scattered dirs &/or explicit files (mixed):
-                            `specproof debug /proj/pnr_out /proj/dft/patterns /scratch/sim/fail.vcd /scratch/sim/sim.flog`
+                            `dftagent debug /proj/pnr_out /proj/dft/patterns /scratch/sim/fail.vcd /scratch/sim/sim.flog`
   3. Lightweight YAML/JSON manifest:
-                            `specproof debug specproof.yaml`
+                            `dftagent debug dftagent.yaml`
 
 Resolution priority (strictly Fail-Closed on missing required inputs):
   explicit YAML role override > explicit file passed in `inputs` > directory content discovery (`F1`).
@@ -26,7 +26,7 @@ from engine.atpg.tools import inspect_raw_artifacts, verify_spec_and_admission
 
 
 def _parse_simple_yaml(yaml_path: Path) -> Dict[str, Any]:
-    """Zero-dependency parser for lightweight `specproof.yaml` (scalar `k: v` and list `inputs:`)."""
+    """Zero-dependency parser for lightweight `dftagent.yaml` / `specproof.yaml` (scalar `k: v` and list `inputs:`)."""
     parsed: Dict[str, Any] = {}
     current_list_key: Optional[str] = None
     for raw_ln in yaml_path.read_text(encoding="utf-8", errors="ignore").splitlines():
@@ -75,7 +75,14 @@ def _load_config_file(cfg_path: Path) -> Dict[str, Any]:
 
 
 def _load_optional_config(search_dir: Path) -> Tuple_Cfg:
-    for name in ("specproof.json", "specproof.yaml", "specproof.yml"):
+    for name in (
+        "dftagent.json",
+        "dftagent.yaml",
+        "dftagent.yml",
+        "specproof.json",
+        "specproof.yaml",
+        "specproof.yml",
+    ):
         cand = search_dir / name
         if cand.is_file():
             return _load_config_file(cand), cand.parent
@@ -106,7 +113,7 @@ def _resolve_override_path(base_dir: Path, raw_val: Any) -> Optional[Path]:
 
 
 def _classify_explicit_file(p: Path) -> Optional[str]:
-    """Classify a single concrete file passed directly on the CLI or in `specproof.yaml` `inputs:`."""
+    """Classify a single concrete file passed directly on the CLI or in `dftagent.yaml` `inputs:`."""
     if not p.is_file():
         return None
     suf = p.suffix.lower()
@@ -191,7 +198,7 @@ def run_debug_inputs(
     max_cegar_rounds: int = 3,
 ) -> Dict[str, Any]:
     """
-    Zero-copy multi-directory / mixed-file / YAML manifest SpecProof debug entrypoint.
+        Zero-copy multi-directory / mixed-file / YAML manifest DFTAgent debug entrypoint.
     Never mutates any input directory; writes all outputs strictly under `out_dir`.
     """
     raw_paths = [Path(x).resolve() for x in inputs if str(x).strip()]
@@ -202,7 +209,7 @@ def run_debug_inputs(
             "evidence_grade_level": 0,
             "evidence_grade": "INPUT_INVALID",
             "missing_required_inputs": ["no input paths supplied"],
-            "root_cause_summary": "No input directory, file, or specproof.yaml supplied.",
+            "root_cause_summary": "No input directory, file, or dftagent.yaml supplied.",
         }
 
     missing_paths = [str(p) for p in raw_paths if not p.exists()]
@@ -216,12 +223,19 @@ def run_debug_inputs(
             "root_cause_summary": f"Input path(s) not found: {', '.join(missing_paths)}",
         }
 
-    # Step 1: Load config if a `specproof.yaml`/`specproof.json` was passed directly or lives in an input dir
+    # Step 1: Load config if a `dftagent.yaml`/`specproof.yaml` was passed directly or lives in an input dir
     cfg: Dict[str, Any] = {}
     cfg_base = raw_paths[0].parent if raw_paths[0].is_file() else raw_paths[0]
     expanded_paths: List[Path] = []
     for p in raw_paths:
-        if p.is_file() and p.name.lower() in ("specproof.yaml", "specproof.yml", "specproof.json"):
+        if p.is_file() and p.name.lower() in (
+            "dftagent.yaml",
+            "dftagent.yml",
+            "dftagent.json",
+            "specproof.yaml",
+            "specproof.yml",
+            "specproof.json",
+        ):
             cfg = _load_config_file(p)
             cfg_base = p.parent
             for item in cfg.get("inputs") or []:
@@ -247,7 +261,7 @@ def run_debug_inputs(
         p_out = Path(str(cfg["out_dir"]))
         eff_out = p_out if p_out.is_absolute() else (cfg_base / p_out).resolve()
     else:
-        eff_out = (cfg_base.parent / f"specproof_out_{eff_tag}").resolve()
+        eff_out = (cfg_base.parent / f"dftagent_out_{eff_tag}").resolve()
     eff_out.mkdir(parents=True, exist_ok=True)
 
     eff_replay = (
@@ -433,7 +447,7 @@ def run_debug_inputs(
                     break
                 cur_ces = list(f2.payload.get("actionable_counterexamples") or [])
 
-    # Step 5: Run deterministic SpecProof diagnosis (emits JSON + MD + Web UI HTML)
+    # Step 5: Run deterministic DFTAgent diagnosis (emits JSON + MD + Web UI HTML)
     report = ATPGController.run_atpg_diagnosis(
         verilog_or_filelist=rtl_p,
         vcd_path=vcd_p or fst_p,  # type: ignore[arg-type]

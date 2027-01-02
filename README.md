@@ -37,21 +37,21 @@ Load the bundled Skill (`.agents/skills/SKILL.md`, or install via `specproof-ins
 
 > Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
-### Option B — Direct CLI (`dftagent debug` / `specproof debug`)
-Pass a single folder, multiple directories/files, or a short `specproof.yaml`:
+### Option B — Direct CLI (`dftagent debug`)
+Pass a single folder, multiple directories/files, or a short `dftagent.yaml`:
 
 ```bash
 # 1. Single folder
-python specproof_cli.py debug ./run_0428_fail --verify-replay --open-ui
+python dftagent_cli.py debug ./run_0428_fail --verify-replay --open-ui
 
 # 2. Files across multiple directories (no copying needed)
-python specproof_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
+python dftagent_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
 
 # 3. Project config file (ideal for regression clusters & CI)
-python specproof_cli.py debug specproof.yaml --open-ui
+python dftagent_cli.py debug dftagent.yaml --open-ui
 ```
 
-Minimal `specproof.yaml`:
+Minimal `dftagent.yaml`:
 
 ```yaml
 inputs:
@@ -62,7 +62,7 @@ vcd: /scratch/sim_run_0428/fail_p0.vcd   # optional: pin if multiple VCDs exist
 verify_replay: true
 ```
 
-*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `specproof atpg-diagnose` for full low-level flags.)*
+*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `dftagent atpg-diagnose` for full low-level flags.)*
 
 ## Outputs & Evidence Grades
 

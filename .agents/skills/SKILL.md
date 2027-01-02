@@ -1,30 +1,30 @@
 ---
-name: specproof-atpg-debug
-description: Customer ATPG scan sim-debug. Diagnose shift-broken, capture-X, and EDT compression failures from a read-only input bundle using the SpecProof engine and evidence grades. Does not generate testbenches or modify customer design files.
+name: dftagent-atpg-debug
+description: Customer ATPG scan sim-debug. Diagnose shift-broken, capture-X, and EDT compression failures from a read-only input bundle using the DFTAgent engine and evidence grades. Does not generate testbenches or modify customer design files.
 ---
 
-# SpecProof ATPG Debug Skill
+# DFTAgent ATPG Debug Skill
 
 **Read-only diagnosis.** Do **not** generate testbenches, force signals, or write into the customer's design tree except under the requested `-o` output directory.
 
 ## Quick Start (Zero-Copy Input)
 
-Users can pass a single `<dump_dir>`, **multiple scattered directories / concrete files** (zero-copy read-only), or a lightweight `specproof.yaml` manifest (minimum: netlist `.v`/`.f` + waveform `.vcd`/`.fst` + failure log `.flog`/`sim.log`; optional `.spf`/`.scandef`/`.tcd`/`.sdf`/`tb_*.sv` are auto-discovered by content header):
+Users can pass a single `<dump_dir>`, **multiple scattered directories / concrete files** (zero-copy read-only), or a lightweight `dftagent.yaml` manifest (minimum: netlist `.v`/`.f` + waveform `.vcd`/`.fst` + failure log `.flog`/`sim.log`; optional `.spf`/`.scandef`/`.tcd`/`.sdf`/`tb_*.sv` are auto-discovered by content header):
 
-- **Interactive Host-Agent (this Skill)**: Run `F1` content discovery across all provided paths, auto-extract & validate spec (`F2`, with CEGAR self-correction if wild dialects or non-standard nets appear), run `ATPGController` / `specproof debug <path...>`, and deliver the **Web UI HTML report (`atpg_diagnosis_<tag>.html`) + 3-line verdict + RTL `.patch` diff**. Only ask the user if required inputs are missing or genuinely ambiguous.
-- **Headless / BYOM CLI**: `specproof debug <dir_or_file...> [--byom] [--verify-replay] [--open-ui]` or `specproof debug specproof.yaml [--open-ui]`.
+- **Interactive Host-Agent (this Skill)**: Run `F1` content discovery across all provided paths, auto-extract & validate spec (`F2`, with CEGAR self-correction if wild dialects or non-standard nets appear), run `ATPGController` / `dftagent debug <path...>`, and deliver the **Web UI HTML report (`atpg_diagnosis_<tag>.html`) + 3-line verdict + RTL `.patch` diff**. Only ask the user if required inputs are missing or genuinely ambiguous.
+- **Headless / BYOM CLI**: `dftagent debug <dir_or_file...> [--byom] [--verify-replay] [--open-ui]` or `dftagent debug dftagent.yaml [--open-ui]`.
 
 **Docs:** `$SPECPROOF_HOME/docs/INSTALL.md`
 
-**Runtime:** The Agent session must run on the Linux host where SpecProof is loaded. Use `source $SPECPROOF_HOME/setup.sh` or `module load specproof/<ver>`, then call only the installed commands below.
+**Runtime:** The Agent session must run on the Linux host where DFTAgent is loaded. Use `source $SPECPROOF_HOME/setup.sh` or `module load dftagent/<ver>`, then call only the installed commands below.
 
-Headless hosts without an interactive Agent may run `specproof agent-run --dump-dir <dump> -o <work_dir>`. That command is a deterministic FSM with optional BYOM JSON slots; it is not a substitute for evidence-grade interpretation in this Skill.
+Headless hosts without an interactive Agent may run `dftagent agent-run --dump-dir <dump> -o <work_dir>`. That command is a deterministic FSM with optional BYOM JSON slots; it is not a substitute for evidence-grade interpretation in this Skill.
 
-**Engine pin:** This Skill requires the SpecProof version in `SKILL_INSTALL.json` / `VERSION`. That version must match `$SPECPROOF_HOME/VERSION`. After an engine upgrade, reinstall the Skill.
+**Engine pin:** This Skill requires the DFTAgent version in `SKILL_INSTALL.json` / `VERSION`. That version must match `$SPECPROOF_HOME/VERSION`. After an engine upgrade, reinstall the Skill.
 
-Required commands:
+Required commands (`dftagent` / legacy `specproof-*` aliases):
 
-- `specproof` (`atpg-diagnose`, `agent-run`)
+- `dftagent` (`debug`, `atpg-diagnose`, `agent-run`)
 - `specproof-sample-dialect`
 - `specproof-inspect-netlist`
 - `specproof-validate-specs`
