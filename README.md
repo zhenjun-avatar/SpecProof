@@ -7,14 +7,13 @@ SpecProof pinpoints the exact root cause of ATPG scan simulation failures—deli
 ## End-to-end pipeline
 
 ```mermaid
-flowchart TD
-    I["Read-Only Inputs: Netlist · Liberty · STIL · ScanDEF · VCD/FST · Fail Log"] --> A["Admission Gate: Preflight & Protocol Check"]
-    A -- "Inconsistent (L0)" --> R0["INPUT_INVALID"]
-    A -- "Valid" --> L["Localize: First Divergence & On-Demand Wave Slicing (L1)"]
-    L --> P["Prove: SAT · MBD · Dual-Rail X-Tracer · MaxSAT · COI Timing (L2–L4)"]
-    P -- "Missing Signals" --> RC["Recapture Signal List"]
-    P -- "Cause Proven" --> RP["Design Replay: Fix / Restore Verification (L5)"]
-    RP -- "All Compares Pass" --> OUT["DIAGNOSED_ROOT_CAUSE: HTML Report · Waveform · Patch"]
+flowchart LR
+    I["Inputs<br/>Netlist · STIL · Wave · Log"] --> A{"Admission<br/>Gate"}
+    A -- "L0" --> R0["INPUT_INVALID"]
+    A -- "OK" --> L["Localize (L1)<br/>Wave Slicing"]
+    L --> P{"Prove (L2–L4)<br/>SAT · MBD · X-Trace · Timing"}
+    P -- "Gap" --> RC["Recapture List"]
+    P -- "Proven" --> RP["Replay (L5) →<br/>Report · Wave · Patch"]
 ```
 
 ## Debug example
