@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dftskill"
+name = "dftskills"
 version = "0.1.0"
-description = "DFTSkill neuro-symbolic ATPG scan sim-debug"
+description = "DFTSkills neuro-symbolic ATPG scan sim-debug"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
@@ -19,11 +19,11 @@ dev = [
 # Optional sim tools are OS packages (iverilog); not pip-installable here.
 
 [project.scripts]
-dftskill = "dftskill_cli:main"
+dftskills = "dftskills_cli:main"
 specproof = "specproof_cli:main"
 
 [tool.setuptools]
-py-modules = ["dftskill_cli", "specproof_cli"]
+py-modules = ["dftskills_cli", "specproof_cli"]
 
 [tool.setuptools.packages.find]
 where = ["."]

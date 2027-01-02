@@ -590,7 +590,7 @@ def build_atpg_html_report(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DFTSkill&trade; ATPG Simulation Debug — {tag}</title>
+<title>DFTSkills&trade; ATPG Simulation Debug — {tag}</title>
 <style>
   :root {{
     --bg: #0b1020;
@@ -913,7 +913,7 @@ function renderApp() {{
   document.getElementById("app").innerHTML = `
     <header>
       <div class="brand">
-        <h1>DFTSkill&trade; ATPG Simulation Debug</h1>
+        <h1>DFTSkills&trade; ATPG Simulation Debug</h1>
         <span class="sub">${{esc(DATA.module)}} &middot; ${{esc(DATA.vendor_tool)}} &middot; tag=${{esc(DATA.tag)}}</span>
       </div>
       <div class="pills">
@@ -1024,7 +1024,7 @@ function renderApp() {{
     const blob = new Blob([patch.unified_diff || ""], {{ type: "text/plain;charset=utf-8" }});
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `dftskill_fix_${{DATA.tag}}.patch`;
+    a.download = `dftskills_fix_${{DATA.tag}}.patch`;
     a.click();
     URL.revokeObjectURL(a.href);
   }});

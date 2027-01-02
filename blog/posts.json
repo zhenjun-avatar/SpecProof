@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
-  "blog_title": "DFTSkill Technical Blog",
-  "description": "Deep dives into DFTSkill's declarative contracts, canonical IR, deterministic formal diagnosis primitives, and L0-L5 evidence grading.",
+  "blog_title": "DFTSkills Technical Blog",
+  "description": "Deep dives into DFTSkills's declarative contracts, canonical IR, deterministic formal diagnosis primitives, and L0-L5 evidence grading.",
   "posts": [
     {
-      "id": "01-dftskill-architecture-and-principles",
+      "id": "01-dftskills-architecture-and-principles",
       "order": 1,
-      "title": "DFTSkill Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis",
+      "title": "DFTSkills Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis",
       "series": "architecture",
       "tags": ["ATPG", "Formal-Verification", "SAT", "MBD", "Evidence-Grade"],
       "status": "published",
-      "file": "01-dftskill-architecture-and-principles.md",
-      "summary": "A deep dive into how DFTSkill combines declarative Spec contracts, a 6-Model Canonical IR, deterministic proof primitives, and L0-L5 evidence grades to solve ATPG simulation root-cause debug."
+      "file": "01-dftskills-architecture-and-principles.md",
+      "summary": "A deep dive into how DFTSkills combines declarative Spec contracts, a 6-Model Canonical IR, deterministic proof primitives, and L0-L5 evidence grades to solve ATPG simulation root-cause debug."
     },
     {
       "id": "02-canonical-ir-and-dft-transforms",
@@ -41,7 +41,7 @@
       "tags": ["Evidence-Grade", "Replay", "Reliability", "Agent-Boundary"],
       "status": "planned",
       "file": "04-evidence-grades-l0-to-l5.md",
-      "summary": "Explaining L0-L5 grade semantics, independent diagnostic dimensions, and how DFTSkill prevents LLM attribution hallucinations."
+      "summary": "Explaining L0-L5 grade semantics, independent diagnostic dimensions, and how DFTSkills prevents LLM attribution hallucinations."
     },
     {
       "id": "05-fst-timing-and-large-scale-slicing",

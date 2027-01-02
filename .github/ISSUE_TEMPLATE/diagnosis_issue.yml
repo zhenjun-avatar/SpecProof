@@ -11,7 +11,7 @@ body:
     id: evidence_grade
     attributes:
       label: Reported Evidence Grade
-      description: Which `evidence_grade` did DFTSkill emit?
+      description: Which `evidence_grade` did DFTSkills emit?
       options:
         - L0 - INPUT_INVALID
         - L1 - DIVERGENCE_LOCATED
@@ -34,7 +34,7 @@ body:
     id: expected_vs_actual
     attributes:
       label: Expected vs. Actual Diagnosis
-      description: What happened, and (if known) what was the actual root cause vs. what DFTSkill reported?
+      description: What happened, and (if known) what was the actual root cause vs. what DFTSkills reported?
     validations:
       required: true
   - type: textarea

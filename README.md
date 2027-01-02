@@ -1,8 +1,8 @@
-# DFTSkill: Automated Root-Cause Debug for ATPG Simulation Failures
+# DFTSkills: Automated Root-Cause Debug for ATPG Simulation Failures
 
-DFTSkill pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
+DFTSkills pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
 
-> **Technical Blog**: [DFTSkill Core Principles & Architecture](blog/01-dftskill-architecture-and-principles.md) · [All Posts](blog/README.md)
+> **Technical Blog**: [DFTSkills Core Principles & Architecture](blog/01-dftskills-architecture-and-principles.md) · [All Posts](blog/README.md)
 
 ## End-to-end pipeline
 
@@ -20,7 +20,7 @@ flowchart LR
 
 Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
 
-![DFTSkill ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/dftskill-diagnosis-waveform.png)
+![DFTSkills ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/dftskills-diagnosis-waveform.png)
 
 ## Quick start
 
@@ -30,28 +30,28 @@ Install (Python 3.9+, plus `iverilog` or your simulator on `PATH` for L5 replay)
 pip install -e ".[dev]"
 ```
 
-Point DFTSkill at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
+Point DFTSkills at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
 
 ### Option A — With a Coding Agent (Cursor / Claude Code / Antigravity)
 Load the bundled Skill (`.agents/skills/SKILL.md`, or install via `specproof-install-agent-skill`) and describe where your files live:
 
 > Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
-### Option B — Direct CLI (`dftskill debug`)
-Pass a single folder, multiple directories/files, or a short `dftskill.yaml`:
+### Option B — Direct CLI (`dftskills debug`)
+Pass a single folder, multiple directories/files, or a short `dftskills.yaml`:
 
 ```bash
 # 1. Single folder
-python dftskill_cli.py debug ./run_0428_fail --verify-replay --open-ui
+python dftskills_cli.py debug ./run_0428_fail --verify-replay --open-ui
 
 # 2. Files across multiple directories (no copying needed)
-python dftskill_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
+python dftskills_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
 
 # 3. Project config file (ideal for regression clusters & CI)
-python dftskill_cli.py debug dftskill.yaml --open-ui
+python dftskills_cli.py debug dftskills.yaml --open-ui
 ```
 
-Minimal `dftskill.yaml`:
+Minimal `dftskills.yaml`:
 
 ```yaml
 inputs:
@@ -62,7 +62,7 @@ vcd: /scratch/sim_run_0428/fail_p0.vcd   # optional: pin if multiple VCDs exist
 verify_replay: true
 ```
 
-*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `dftskill atpg-diagnose` for full low-level flags.)*
+*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `dftskills atpg-diagnose` for full low-level flags.)*
 
 ## Outputs & Evidence Grades
 
@@ -99,7 +99,7 @@ The production ATPG debug Skill lives directly under `.agents/skills/` (`SKILL.m
 | `specs/` | JSON schemas for scan specs, bundles, reports, and manifests |
 | `benchmarks/` | ATPG benchmark suites and cross-IP OpenTitan onboarding flows |
 | `scripts/` | Regression gate and declarative flow entry points |
-| `blog/` | Technical blog posts on DFTSkill architecture and principles |
+| `blog/` | Technical blog posts on DFTSkills architecture and principles |
 | `tests/` | Unit and integration tests |
 
 Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.
@@ -115,8 +115,8 @@ Tests that need large generated artifacts (`artifacts/`, OpenTitan gate dumps) s
 
 ## Feedback & Community
 
-- **Bug reports, false diagnoses & dialect requests**: Open a structured [GitHub Issue](https://github.com/zhenjun-avatar/DFTSkill/issues/new/choose). Please **never** upload proprietary netlists, STIL files, or raw waveforms—sanitized snippets or `evidence_grade` summaries are sufficient.
-- **Questions, ideas & feature voting**: Join [GitHub Discussions](https://github.com/zhenjun-avatar/DFTSkill/discussions).
+- **Bug reports, false diagnoses & dialect requests**: Open a structured [GitHub Issue](https://github.com/zhenjun-avatar/DFTSkills/issues/new/choose). Please **never** upload proprietary netlists, STIL files, or raw waveforms—sanitized snippets or `evidence_grade` summaries are sufficient.
+- **Questions, ideas & feature voting**: Join [GitHub Discussions](https://github.com/zhenjun-avatar/DFTSkills/discussions).
 - **Private / NDA-sensitive cases**: Reach out to the maintainer at `liuzhenjun2002@outlook.com`.
 
 ## License
