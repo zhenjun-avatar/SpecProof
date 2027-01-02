@@ -1,0 +1,19 @@
+name: Installation & Setup Help
+description: Report issues installing SpecProof, setting up Python/dependencies, or configuring a simulator.
+title: "[Setup]: "
+labels: ["setup", "question"]
+body:
+  - type: input
+    id: os_python
+    attributes:
+      label: OS & Python Version
+      placeholder: "e.g., Ubuntu 22.04 / Python 3.11"
+    validations:
+      required: true
+  - type: textarea
+    id: command_and_error
+    attributes:
+      label: Command Run & Full Error Output
+      render: bash
+    validations:
+      required: true

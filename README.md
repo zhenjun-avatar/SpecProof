@@ -113,6 +113,12 @@ python scripts/regression_gate.py --quick
 
 Tests that need large generated artifacts (`artifacts/`, OpenTitan gate dumps) skip when those artifacts are absent.
 
+## Feedback & Community
+
+- **Bug reports, false diagnoses & dialect requests**: Open a structured [GitHub Issue](https://github.com/zhenjun-avatar/SpecProof/issues/new/choose). Please **never** upload proprietary netlists, STIL files, or raw waveforms—sanitized snippets or `evidence_grade` summaries are sufficient.
+- **Questions, ideas & feature voting**: Join [GitHub Discussions](https://github.com/zhenjun-avatar/SpecProof/discussions).
+- **Private / NDA-sensitive cases**: Reach out to the maintainer at `liuzhenjun2002@outlook.com`.
+
 ## License
 
 MIT

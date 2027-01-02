@@ -1,0 +1,35 @@
+name: New Dialect / DFT Architecture Request
+description: Request support for a new fail-log dialect, STIL/ScanDEF variant, or DFT wrapper (OCC, EDT, SSN, etc.).
+title: "[Dialect/DFT]: "
+labels: ["enhancement", "dialect"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **IP Confidentiality Notice**: Anonymize all design/instance/pin names before pasting fail-log or STIL samples.
+  - type: dropdown
+    id: category
+    attributes:
+      label: Request Category
+      options:
+        - Fail Log Dialect
+        - STIL / ScanDEF Variant
+        - DFT Wrapper (OCC / EDT / SSN / Compression)
+        - Waveform / Simulator Adapter (VCD / FST / etc.)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: eda_tool
+    attributes:
+      label: EDA Tool / Format Context
+      description: Which ATPG or simulation tool produced this format (if applicable)?
+      placeholder: "e.g., Verilator / Icarus / commercial ATPG fail log"
+  - type: textarea
+    id: sanitized_sample
+    attributes:
+      label: Anonymized Sample & Expected Semantics
+      description: Paste 5–15 anonymized lines showing the format/syntax and explain what each field means.
+      render: text
+    validations:
+      required: true

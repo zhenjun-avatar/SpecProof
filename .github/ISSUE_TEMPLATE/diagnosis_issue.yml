@@ -1,0 +1,45 @@
+name: Diagnosis Bug / Unexpected Evidence Grade
+description: Report a wrong root-cause verdict, unexpected L0–L4 downgrade, or runtime error (no proprietary IP required).
+title: "[Diagnosis]: "
+labels: ["bug", "diagnosis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **IP Confidentiality Notice**: Please **do not** upload proprietary netlists, full STIL files, or raw waveforms. Sanitize signal/module names or share only a minimal anonymized snippet and the relevant log lines.
+  - type: dropdown
+    id: evidence_grade
+    attributes:
+      label: Reported Evidence Grade
+      description: Which `evidence_grade` did SpecProof emit?
+      options:
+        - L0 - INPUT_INVALID
+        - L1 - DIVERGENCE_LOCATED
+        - L2 - COMPONENT_VIOLATION_PROVEN
+        - L3 - LOCAL_CAUSE_PROVEN
+        - L4 - FAILURE_SET_EXPLAINED
+        - L5 - VERIFIED_BY_REPLAY
+        - Crashed before grading
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, and simulator (e.g., Linux, Python 3.12, Icarus Verilog 12.0).
+      placeholder: "Ubuntu 22.04 / Python 3.12 / iverilog 12.0"
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Diagnosis
+      description: What happened, and (if known) what was the actual root cause vs. what SpecProof reported?
+    validations:
+      required: true
+  - type: textarea
+    id: sanitized_logs
+    attributes:
+      label: Sanitized Logs / Minimal Repro (Optional)
+      description: Paste sanitized error tracebacks, `diagnosis_report.json` summary fields, or a minimal anonymized reproducer.
+      render: text
