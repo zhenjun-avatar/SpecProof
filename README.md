@@ -20,7 +20,7 @@ flowchart LR
 
 Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
 
-![DFTSkill ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
+![DFTSkill ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/dftskill-diagnosis-waveform.png)
 
 ## Quick start
 
