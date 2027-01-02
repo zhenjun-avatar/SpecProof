@@ -97,9 +97,9 @@ The production ATPG debug Skill lives directly under `.agents/skills/` (`SKILL.m
 | `frontend_passes/` | `pyslang` gate-level frontend, Liberty, STIL, ScanDEF, and log format adapters |
 | `rules/` | Versioned declarative rules: cell semantics, fault models, dialects, compression, remediation |
 | `specs/` | JSON schemas for scan specs, bundles, reports, and manifests |
-| `bug_arena/` | Compositional fault arena, commercial corpus, Tier 6A BYOM & Tier 6B Host-Agent evaluation |
-| `benchmarks/` | ATPG benchmark suites (including Case 22 mainstream DFT hardware suite) |
-| `scripts/` | Regression gate, Tier 6 live eval CLI, and declarative flow entry points |
+| `benchmarks/` | ATPG benchmark suites and cross-IP OpenTitan onboarding flows |
+| `scripts/` | Regression gate and declarative flow entry points |
+| `blog/` | Technical blog posts on SpecProof architecture and principles |
 | `tests/` | Unit and integration tests |
 
 Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.
