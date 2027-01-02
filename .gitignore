@@ -82,3 +82,32 @@ scripts/run_real_scenario_stress.py
 # local tool probes
 benchmarks/case16_opentitan_uart_atpg/scripts/00[b-i]_*.sh
 benchmarks/cross_ip_validation/scripts/_*.py
+
+# internal tools (kept locally, not part of SpecProof)
+bug_arena/
+dft_weaver/
+pattern_forge/
+benchmarks/case21_open_source_production_parity/
+benchmarks/case22_mainstream_dft_hardware_suite/
+benchmarks/shrunk_corpus/
+scripts/run_tier6_live_eval.py
+tests/test_agentic_kernel_tools_and_blind_arena.py
+tests/test_atpg_web_ui_report.py
+tests/test_bug_arena_production_suite.py
+tests/test_case21_open_source_production_parity.py
+tests/test_case22_mainstream_dft_hardware_suite.py
+tests/test_dual_engines_dft_weaver_pattern_forge.py
+tests/test_five_axis_isomorphic_factory_and_scorecard.py
+tests/test_isomorphic_data_factory_and_ladder.py
+tests/test_nextgen_m1_m2_m3_production_scalability.py
+tests/test_p0_p1_controller_and_pyslang_scale.py
+tests/test_p0_p2_production_readiness.py
+tests/test_pattern_forge_sat_atpg.py
+tests/test_phase1_real_gate_weaver_arena_replay.py
+tests/test_phase2_fst_stil_arena_stress.py
+tests/test_phase3_coi_dynamic_timing_and_sta.py
+tests/test_recursive_arena_coevolution.py
+tests/test_specproof_debug_entrypoint.py
+tests/test_tier6_byom_and_host_agent_arena.py
+tests/test_v2_production_gaps_implementation.py
+tests/test_v3_scale_dynamic_xmask_and_real_sdf_xstorm.py

@@ -156,7 +156,10 @@ def _classify_explicit_file(p: Path) -> Optional[str]:
 
 
 def _build_env_byom_adapter() -> Optional[Any]:
-    from bug_arena.byom_live_arena import AnthropicBYOMAdapter, OpenAICompatibleBYOMAdapter
+    try:
+        from bug_arena.byom_live_arena import AnthropicBYOMAdapter, OpenAICompatibleBYOMAdapter
+    except ImportError:
+        return None
 
     if os.environ.get("OPENAI_API_KEY"):
         return OpenAICompatibleBYOMAdapter(
@@ -367,7 +370,10 @@ def run_debug_inputs(
     if not f2.ok and (use_byom or byom_adapter is not None):
         adapter = byom_adapter or _build_env_byom_adapter()
         if adapter is not None:
-            from bug_arena.byom_live_arena import CounterexampleSanitizer
+            try:
+                from bug_arena.byom_live_arena import CounterexampleSanitizer
+            except ImportError:
+                CounterexampleSanitizer = None
 
             spec_obj = json.loads(work_spec_p.read_text(encoding="utf-8"))
             cur_ces = list(f2.payload.get("actionable_counterexamples") or [])
@@ -375,7 +381,11 @@ def run_debug_inputs(
                 if not cur_ces:
                     break
                 cegar_rounds_run = r_idx
-                san = CounterexampleSanitizer() if getattr(adapter, "sanitize_ip", True) else None
+                san = (
+                    CounterexampleSanitizer()
+                    if (CounterexampleSanitizer is not None and getattr(adapter, "sanitize_ip", True))
+                    else None
+                )
                 ces_in = san.sanitize_counterexamples(cur_ces) if san else list(cur_ces)
                 prop = adapter.propose_cegar_repair(counterexamples=ces_in, round_index=r_idx)
                 patches = san.restore_spec_patches(prop.spec_patches) if san else list(prop.spec_patches)
