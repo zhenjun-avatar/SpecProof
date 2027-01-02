@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "specproof"
 version = "0.1.0"
-description = "SpecProof neuro-symbolic ATPG scan sim-debug"
+description = "DFTAgent neuro-symbolic ATPG scan sim-debug"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
@@ -19,6 +19,7 @@ dev = [
 # Optional sim tools are OS packages (iverilog); not pip-installable here.
 
 [project.scripts]
+dftagent = "specproof_cli:main"
 specproof = "specproof_cli:main"
 
 [tool.setuptools]

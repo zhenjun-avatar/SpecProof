@@ -1,5 +1,5 @@
 name: Installation & Setup Help
-description: Report issues installing SpecProof, setting up Python/dependencies, or configuring a simulator.
+description: Report issues installing DFTAgent, setting up Python/dependencies, or configuring a simulator.
 title: "[Setup]: "
 labels: ["setup", "question"]
 body:

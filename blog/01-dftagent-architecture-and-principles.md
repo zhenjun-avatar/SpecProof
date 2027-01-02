@@ -1,6 +1,6 @@
 ---
-id: 01-specproof-architecture-and-principles
-title: "SpecProof Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis"
+id: 01-dftagent-architecture-and-principles
+title: "DFTAgent Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis"
 series: architecture
 tags: [ATPG, Formal-Verification, SAT, MBD, Evidence-Grade]
 order: 1
@@ -8,9 +8,9 @@ status: published
 date: 2026-12-28
 ---
 
-# SpecProof Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis
+# DFTAgent Core Principles: From Waveform Symptoms to Provable ATPG Root-Cause Diagnosis
 
-> **Summary**: In gate-level DFT/ATPG simulation debug, the hardest challenge is rarely finding *where* a mismatch first appears—it is **proving which single causal mechanism actually explains all observed failures**. This post breaks down **SpecProof**'s core principles: **declarative Spec contracts**, a **6-Model Canonical IR**, **deterministic formal proof primitives**, and a **monotonic L0–L5 evidence grading system** that turns heuristic guesswork into verifiable root-cause proof.
+> **Summary**: In gate-level DFT/ATPG simulation debug, the hardest challenge is rarely finding *where* a mismatch first appears—it is **proving which single causal mechanism actually explains all observed failures**. This post breaks down **DFTAgent**'s core principles: **declarative Spec contracts**, a **6-Model Canonical IR**, **deterministic formal proof primitives**, and a **monotonic L0–L5 evidence grading system** that turns heuristic guesswork into verifiable root-cause proof.
 
 ---
 
@@ -24,15 +24,15 @@ Ad-hoc scripts and unconstrained LLM-based debugging struggle with three fundame
 2. **A local anomaly is not a unique global explanation**: Even if a scan cell deviates from its healthy model, is it the root cause or a downstream victim of a shared control signal? Without counterfactual checks, competing hypotheses remain unresolved.
 3. **Tool dialects and DFT wrappers vary widely**: Fail-log formats, STIL timing semantics, on-chip clock controllers (OCC), embedded compression (EDT), and streaming scan networks (SSN) differ across flows, breaking hardcoded heuristics.
 
-SpecProof addresses all three by separating **declarative adaptation** from **formal causal proof**, and enforcing **strict evidence grading**.
+DFTAgent addresses all three by separating **declarative adaptation** from **formal causal proof**, and enforcing **strict evidence grading**.
 
 ---
 
 ## 2. Core Design Philosophy & Reliability Contract
 
-SpecProof enforces a strict reliability contract (see [atpg_controller.py](../engine/atpg/atpg_controller.py)):
+DFTAgent enforces a strict reliability contract (see [atpg_controller.py](../engine/atpg/atpg_controller.py)):
 
-1. **Localization ≠ Root Cause**: When `ShiftDivergenceLocator` locates the first mismatch, the initial status is `DIVERGENCE_LOCATED` (L1)—**never** prematurely `DIAGNOSED_ROOT_CAUSE`.
+1. **Localization �?Root Cause**: When `ShiftDivergenceLocator` locates the first mismatch, the initial status is `DIVERGENCE_LOCATED` (L1)�?*never** prematurely `DIAGNOSED_ROOT_CAUSE`.
 2. **Proof before conclusion**: The status advances only as formal primitives (SAT / MaxSAT / MBD / Dual-Rail X-Tracer) and Layer-6 `EvidenceVerifier` verify causal sufficiency, counterfactual behavior, and uniqueness. Only real design replay (`DesignReplayEngine`) promotes the report to `DIAGNOSED_ROOT_CAUSE` (L5).
 3. **Evidence grades can only be lowered, never raised**: Missing signals, budget limits, or inconsistent inputs force a downgrade or a targeted recapture recommendation. An LLM or Agent can orchestrate the workflow, but **can never raise `evidence_grade`**.
 
@@ -40,7 +40,7 @@ SpecProof enforces a strict reliability contract (see [atpg_controller.py](../en
 
 ## 3. Layered Runtime Architecture
 
-SpecProof's diagnosis runtime (`engine/atpg/`) is organized into 8 logical layers (see [LAYERS.md](../engine/atpg/LAYERS.md)), orchestrated by `ATPGController`:
+DFTAgent's diagnosis runtime (`engine/atpg/`) is organized into 8 logical layers (see [LAYERS.md](../engine/atpg/LAYERS.md)), orchestrated by `ATPGController`:
 
 ```mermaid
 flowchart LR
@@ -82,14 +82,14 @@ On top of this IR, [dft_transform_pipeline.py](../engine/atpg/dft_transform_pipe
 
 ### 4.2 Admission Gate & On-Demand Waveform Slicing
 
-Full gate-level waveforms can be gigabytes in size. SpecProof avoids brute-force loading through two mechanisms:
+Full gate-level waveforms can be gigabytes in size. DFTAgent avoids brute-force loading through two mechanisms:
 
 - **Admission Gate**: `InputConsistencyChecker` and `ProtocolConsistencyChecker` validate netlist, STIL, fail-log, and waveform consistency upfront. Contradictory inputs (e.g., chain-length mismatch or sampling-edge conflict) halt at **L0 (`INPUT_INVALID`)** rather than guessing.
 - **On-Demand Slicing**: `OnDemandWaveSlicer` first locates the divergence cycle using lightweight signals, then streams/slices only the Cone-of-Influence (COI) window around the divergence (supporting both VCD and FST) under `ResourceBudgetMonitor`. If required signals are missing from the dump, it degrades cleanly and outputs a concrete recapture list.
 
 ### 4.3 Deterministic Formal Proof Primitives (`engine/atpg/prove/`)
 
-Once the divergence window is sliced, SpecProof invokes composable formal primitives:
+Once the divergence window is sliced, DFTAgent invokes composable formal primitives:
 
 - **Pin-Cone SAT (`shift_pin_cone_sat.py`)**: Models the fanin cones of clock, reset, and scan-enable pins around the failing shift cell to distinguish upstream control glitches from internal cell faults.
 - **Local Circuit MBD (`local_circuit_mbd.py` / `binary_capture_transition_mbd.py`)**: Model-Based Diagnosis introducing health/fault assumptions over local logic to find minimal fault sets that explain all observed mismatches.
@@ -99,7 +99,7 @@ Once the divergence window is sliced, SpecProof invokes composable formal primit
 
 ### 4.4 Layer-6 Counterfactual Verification & L0–L5 Evidence Grades
 
-SpecProof splits diagnostic confidence into six explicit grades ([evidence_grade.py](../engine/atpg/evidence_grade.py)):
+DFTAgent splits diagnostic confidence into six explicit grades ([evidence_grade.py](../engine/atpg/evidence_grade.py)):
 
 | Level | Grade | Meaning | Report Status |
 |---:|---|---|---|
@@ -116,9 +116,9 @@ Alongside the grade, reports emit independent diagnostic dimensions—`root_caus
 
 ## 5. Clean Boundary with AI Agents
 
-SpecProof ships an Agent Skill (`.agents/skills/specproof-atpg-debug/`) that enforces a strict separation of duties:
+DFTAgent ships an Agent Skill (`.agents/skills/DFTAgent-atpg-debug/`) that enforces a strict separation of duties:
 
-- **What the Agent does**: Discovers netlist/waveform/STIL/Liberty files, checks fail-log dialects, builds the diagnosis bundle, invokes SpecProof kernel tools, and explains results or recapture requests to the user.
+- **What the Agent does**: Discovers netlist/waveform/STIL/Liberty files, checks fail-log dialects, builds the diagnosis bundle, invokes DFTAgent kernel tools, and explains results or recapture requests to the user.
 - **What the Agent cannot do**: Bypass admission checks, modify customer design files, or **override/raise `evidence_grade`**. Every root-cause claim must come from the deterministic engine and replay verification.
 
 ---

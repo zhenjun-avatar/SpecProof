@@ -1,8 +1,8 @@
-# SpecProof: Automated Root-Cause Debug for ATPG Simulation Failures
+# DFTAgent: Automated Root-Cause Debug for ATPG Simulation Failures
 
-SpecProof pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
+DFTAgent pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
 
-> **Technical Blog**: [SpecProof Core Principles & Architecture](blog/01-specproof-architecture-and-principles.md) · [All Posts](blog/README.md)
+> **Technical Blog**: [DFTAgent Core Principles & Architecture](blog/01-dftagent-architecture-and-principles.md) · [All Posts](blog/README.md)
 
 ## End-to-end pipeline
 
@@ -20,7 +20,7 @@ flowchart LR
 
 Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
 
-![SpecProof ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
+![DFTAgent ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
 
 ## Quick start
 
@@ -30,14 +30,14 @@ Install (Python 3.9+, plus `iverilog` or your simulator on `PATH` for L5 replay)
 pip install -e ".[dev]"
 ```
 
-Point SpecProof at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
+Point DFTAgent at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
 
 ### Option A — With a Coding Agent (Cursor / Claude Code / Antigravity)
 Load the bundled Skill (`.agents/skills/SKILL.md`, or install via `specproof-install-agent-skill`) and describe where your files live:
 
 > Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
-### Option B — Direct CLI (`specproof debug`)
+### Option B — Direct CLI (`dftagent debug` / `specproof debug`)
 Pass a single folder, multiple directories/files, or a short `specproof.yaml`:
 
 ```bash
@@ -99,7 +99,7 @@ The production ATPG debug Skill lives directly under `.agents/skills/` (`SKILL.m
 | `specs/` | JSON schemas for scan specs, bundles, reports, and manifests |
 | `benchmarks/` | ATPG benchmark suites and cross-IP OpenTitan onboarding flows |
 | `scripts/` | Regression gate and declarative flow entry points |
-| `blog/` | Technical blog posts on SpecProof architecture and principles |
+| `blog/` | Technical blog posts on DFTAgent architecture and principles |
 | `tests/` | Unit and integration tests |
 
 Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.
