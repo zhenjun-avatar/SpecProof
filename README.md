@@ -20,13 +20,32 @@ flowchart LR
 
 All root-cause proof, localization, and verification run in deterministic code—**never** by LLM guessing:
 
-| Stage | Deterministic Modules | What It Computes |
-|---|---|---|
-| **IR & DFT Transforms** | `frontend_passes/`, `dft_transform_pipeline.py` | Normalizes netlist (`pyslang`), Liberty, STIL, ScanDEF & logs into 6-model Canonical IR; reduces OCC/EDT/SSN wrappers |
-| **Admission Gate** | `preflight_gate.py`, `protocol_consistency_checker.py`, `sampling_semantics.py` | Verifies input & STIL/wave protocol consistency; halts contradictions at **L0 (`INPUT_INVALID`)** |
-| **Localize & Slice** | `shift_divergence_locator.py`, `on_demand_wave_slicer.py`, `io/fst_wave_adapter.py` | Pinpoints first divergence (**L1**) and streams COI-bounded VCD/FST windows under resource budgets |
-| **Formal Proof (`prove/`)** | `shift_pin_cone_sat.py`, `local_circuit_mbd.py`, `binary_capture_transition_mbd.py`, `dual_rail_capture_x_tracer.py`, `edt_compactor_maxsat.py`, `coi_dynamic_timing.py`, `iterative_fault_peeling.py` | Z3 Pin-Cone SAT, Model-Based Diagnosis, Dual-Rail X-tracing, EDT MaxSAT, and Liberty/SDF dynamic timing (**L2–L4**) |
-| **Verify & Replay** | `evidence_verifier.py`, `evidence_grade.py`, `design_replay_engine.py` | Counterfactual SAT & uniqueness checks, monotonic L0–L5 grading, and real simulator replay (`orig → fix → restore`, **L5**) |
+```mermaid
+flowchart TB
+    subgraph S1["1. IR & DFT Normalization"]
+        direction LR
+        B1["Netlist · Liberty · STIL · ScanDEF<br/>→ 6-Model Canonical IR"]
+        B2["OCC / EDT / SSN Wrappers<br/>→ Canonical Scan Reduction"]
+    end
+    subgraph S2["2. Admission & Localization"]
+        direction LR
+        B3["Preflight & Protocol Gate<br/>(Halt Contradictions at L0)"]
+        B4["First-Divergence Locator &<br/>COI-Bounded VCD/FST Slicer"]
+    end
+    subgraph S3["3. Formal Proof Solvers"]
+        direction LR
+        B5["Pin-Cone SAT<br/>(Clock / Reset / SE Isolation)"]
+        B6["Local & Transition MBD<br/>(Minimal Fault Set)"]
+        B7["Dual-Rail X-Tracer<br/>(Capture-X Source)"]
+        B8["EDT MaxSAT & COI Timing<br/>(Compactor & Setup/Hold)"]
+    end
+    subgraph S4["4. Verification & Replay"]
+        direction LR
+        B9["Counterfactual & Uniqueness<br/>Verifier (L0–L4 Grading)"]
+        B10["Real Simulator Replay<br/>(Fix / Restore Proof → L5)"]
+    end
+    S1 --> S2 --> S3 --> S4
+```
 
 ## Debug example
 
