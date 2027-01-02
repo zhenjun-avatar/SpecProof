@@ -590,7 +590,7 @@ def build_atpg_html_report(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DFTAgent&trade; ATPG Simulation Debug — {tag}</title>
+<title>DFTSkill&trade; ATPG Simulation Debug — {tag}</title>
 <style>
   :root {{
     --bg: #0b1020;
@@ -913,7 +913,7 @@ function renderApp() {{
   document.getElementById("app").innerHTML = `
     <header>
       <div class="brand">
-        <h1>DFTAgent&trade; ATPG Simulation Debug</h1>
+        <h1>DFTSkill&trade; ATPG Simulation Debug</h1>
         <span class="sub">${{esc(DATA.module)}} &middot; ${{esc(DATA.vendor_tool)}} &middot; tag=${{esc(DATA.tag)}}</span>
       </div>
       <div class="pills">

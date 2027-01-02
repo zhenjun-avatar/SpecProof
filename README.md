@@ -1,8 +1,8 @@
-# DFTAgent: Automated Root-Cause Debug for ATPG Simulation Failures
+# DFTSkill: Automated Root-Cause Debug for ATPG Simulation Failures
 
-DFTAgent pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
+DFTSkill pinpoints the exact root cause of ATPG scan simulation failures—delivering a verified verdict, interactive waveform view, and ready-to-apply RTL/netlist fix.
 
-> **Technical Blog**: [DFTAgent Core Principles & Architecture](blog/01-dftagent-architecture-and-principles.md) · [All Posts](blog/README.md)
+> **Technical Blog**: [DFTSkill Core Principles & Architecture](blog/01-dftskill-architecture-and-principles.md) · [All Posts](blog/README.md)
 
 ## End-to-end pipeline
 
@@ -20,7 +20,7 @@ flowchart LR
 
 Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
 
-![DFTAgent ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
+![DFTSkill ATPG Simulation Debug Web UI — Stateful OCC L5 Replay & RTL Patch](assets/diagnosis-waveform.png)
 
 ## Quick start
 
@@ -30,28 +30,28 @@ Install (Python 3.9+, plus `iverilog` or your simulator on `PATH` for L5 replay)
 pip install -e ".[dev]"
 ```
 
-Point DFTAgent at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
+Point DFTSkill at your existing simulation files—no manual spec writing and no file copying. Your input directories stay strictly read-only.
 
 ### Option A — With a Coding Agent (Cursor / Claude Code / Antigravity)
 Load the bundled Skill (`.agents/skills/SKILL.md`, or install via `specproof-install-agent-skill`) and describe where your files live:
 
 > Debug `/scratch/sim_run_0428` (netlist in `/proj/pnr_out`, STIL in `/proj/dft/patterns`). Keep inputs read-only, verify to L5, and open the report.
 
-### Option B — Direct CLI (`dftagent debug`)
-Pass a single folder, multiple directories/files, or a short `dftagent.yaml`:
+### Option B — Direct CLI (`dftskill debug`)
+Pass a single folder, multiple directories/files, or a short `dftskill.yaml`:
 
 ```bash
 # 1. Single folder
-python dftagent_cli.py debug ./run_0428_fail --verify-replay --open-ui
+python dftskill_cli.py debug ./run_0428_fail --verify-replay --open-ui
 
 # 2. Files across multiple directories (no copying needed)
-python dftagent_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
+python dftskill_cli.py debug /proj/pnr_out /proj/dft/patterns /scratch/sim_run_0428/fail_p0.vcd /scratch/sim_run_0428/sim.flog --verify-replay --open-ui
 
 # 3. Project config file (ideal for regression clusters & CI)
-python dftagent_cli.py debug dftagent.yaml --open-ui
+python dftskill_cli.py debug dftskill.yaml --open-ui
 ```
 
-Minimal `dftagent.yaml`:
+Minimal `dftskill.yaml`:
 
 ```yaml
 inputs:
@@ -62,7 +62,7 @@ vcd: /scratch/sim_run_0428/fail_p0.vcd   # optional: pin if multiple VCDs exist
 verify_replay: true
 ```
 
-*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `dftagent atpg-diagnose` for full low-level flags.)*
+*(Add `--byom` in headless runs to let your own LLM adapt custom log formats; use `dftskill atpg-diagnose` for full low-level flags.)*
 
 ## Outputs & Evidence Grades
 
@@ -99,7 +99,7 @@ The production ATPG debug Skill lives directly under `.agents/skills/` (`SKILL.m
 | `specs/` | JSON schemas for scan specs, bundles, reports, and manifests |
 | `benchmarks/` | ATPG benchmark suites and cross-IP OpenTitan onboarding flows |
 | `scripts/` | Regression gate and declarative flow entry points |
-| `blog/` | Technical blog posts on DFTAgent architecture and principles |
+| `blog/` | Technical blog posts on DFTSkill architecture and principles |
 | `tests/` | Unit and integration tests |
 
 Onboarding a new IP: `docs/ATPG_ONBOARDING_CHECKLIST.md`.

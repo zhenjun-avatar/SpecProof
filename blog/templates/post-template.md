@@ -2,7 +2,7 @@
 id: NN-short-slug
 title: "Article Title"
 series: architecture | frontend-and-ir | formal-engine | verification | scalability
-tags: [ATPG, DFTAgent]
+tags: [ATPG, DFTSkill]
 order: 0
 status: draft
 date: YYYY-MM-DD
@@ -10,7 +10,7 @@ date: YYYY-MM-DD
 
 # Article Title
 
-> **Summary**: In 2–3 sentences, state the core problem addressed, the DFTAgent modules involved, and the key takeaway.
+> **Summary**: In 2–3 sentences, state the core problem addressed, the DFTSkill modules involved, and the key takeaway.
 
 ## 1. Background & Problem Statement
 

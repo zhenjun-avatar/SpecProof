@@ -38,8 +38,8 @@ def _load_deadlock_runtime():
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="dftagent",
-        description="DFTAgent™ Automated ATPG Simulation Root-Cause Debug CLI",
+        prog="dftskill",
+        description="DFTSkill™ Automated ATPG Simulation Root-Cause Debug CLI",
     )
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
 
