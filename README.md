@@ -16,6 +16,18 @@ flowchart LR
     P -- "Proven" --> RP["Design Replay (L5)<br/>Fix/Restore Verify →<br/>DIAGNOSED_ROOT_CAUSE<br/>(HTML · Wave · Patch)"]
 ```
 
+### Deterministic Core (Zero-LLM Formal & Simulation Engine)
+
+All root-cause proof, localization, and verification run in deterministic code—**never** by LLM guessing:
+
+| Stage | Deterministic Modules | What It Computes |
+|---|---|---|
+| **IR & DFT Transforms** | `frontend_passes/`, `dft_transform_pipeline.py` | Normalizes netlist (`pyslang`), Liberty, STIL, ScanDEF & logs into 6-model Canonical IR; reduces OCC/EDT/SSN wrappers |
+| **Admission Gate** | `preflight_gate.py`, `protocol_consistency_checker.py`, `sampling_semantics.py` | Verifies input & STIL/wave protocol consistency; halts contradictions at **L0 (`INPUT_INVALID`)** |
+| **Localize & Slice** | `shift_divergence_locator.py`, `on_demand_wave_slicer.py`, `io/fst_wave_adapter.py` | Pinpoints first divergence (**L1**) and streams COI-bounded VCD/FST windows under resource budgets |
+| **Formal Proof (`prove/`)** | `shift_pin_cone_sat.py`, `local_circuit_mbd.py`, `binary_capture_transition_mbd.py`, `dual_rail_capture_x_tracer.py`, `edt_compactor_maxsat.py`, `coi_dynamic_timing.py`, `iterative_fault_peeling.py` | Z3 Pin-Cone SAT, Model-Based Diagnosis, Dual-Rail X-tracing, EDT MaxSAT, and Liberty/SDF dynamic timing (**L2–L4**) |
+| **Verify & Replay** | `evidence_verifier.py`, `evidence_grade.py`, `design_replay_engine.py` | Counterfactual SAT & uniqueness checks, monotonic L0–L5 grading, and real simulator replay (`orig → fix → restore`, **L5**) |
+
 ## Debug example
 
 Every run opens a standalone report (`atpg_diagnosis_<tag>.html`) that works offline—showing the exact failure point, before/after waveforms, proof grade, and a ready-to-apply fix patch.
